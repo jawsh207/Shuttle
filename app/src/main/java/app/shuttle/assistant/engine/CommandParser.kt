@@ -68,6 +68,10 @@ object CommandParser {
         parse(input)?.let { return listOf(it) }
         val parts = normalize(input).split(joiners).map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.size < 2 || parts.size > 4) return emptyList()
+        // "It's way too bright in here, make the screen dark": a remark, then the request.
+        if (parts.size == 2 && remark.containsMatchIn(parts[0]) && parse(parts[0]) == null) {
+            return parse(parts[1])?.let { listOf(it) } ?: emptyList()
+        }
         val calls = mutableListOf<ToolCall>()
         for (part in parts) {
             val call = parse(part) ?: calls.lastOrNull()?.let { borrowVerb(it, part) } ?: return emptyList()
@@ -75,6 +79,8 @@ object CommandParser {
         }
         return calls
     }
+
+    private val remark = Regex("^(?:it's|its|it\\s+is|i'm|im|i\\s+am|my|this|that's|ugh|wow|man|ok|okay|alright|thanks|so)\\b", IC)
 
     private fun borrowVerb(previous: ToolCall, part: String): ToolCall? {
         previous.args["state"]?.let { state ->
@@ -96,7 +102,7 @@ object CommandParser {
         IC,
     )
     private val trailingFillers = Regex(
-        "[,\\s]+(?:please|for me|now|right now|thanks|thank you|thanks a lot|real quick|quickly|asap|" +
+        "[,\\s]+(?:please|for me|now|right now|at the moment|currently|thanks|thank you|thanks a lot|real quick|quickly|asap|" +
             "if you can|if you could|if you don't mind|would you|could you|will you|okay|ok|already)$",
         IC,
     )
@@ -233,12 +239,70 @@ object CommandParser {
     private fun statusRules(): List<Rule> = buildList {
         for ((tool, aliases) in ALIASES) {
             val a = "$ART(?:$aliases)(?:\\s+mode)?"
-            val state = "(?:\\s+(?:on|off|enabled|disabled|active|turned on|turned off|switched on|switched off|working|still on|on right now|on now))?"
+            val state = "(?:\\s+(?:actually\\s+|really\\s+|currently\\s+)?(?:on|off|enabled|disabled|active|turned on|turned off|switched on|switched off|working|still on|on right now|on now))?"
             add(Rule("(?:is|are)\\s+$a$state") { status(tool) })
             add(Rule("(?:do|have)\\s+i\\s+(?:got\\s+|have\\s+)?$a\\s+(?:on|turned on|enabled|switched on)") { status(tool) })
             add(Rule("(?:check|what's|whats|what is)\\s+(?:the\\s+)?(?:status of\\s+)?$a(?:\\s+status)?|$a\\s+status") { status(tool) })
             add(Rule("am\\s+i\\s+(?:on|using|in|connected to)\\s+$a") { status(tool) })
         }
+    }
+
+    /**
+     * Requests that describe the situation instead of the setting ("I'm about to board my
+     * flight", "share my internet with my laptop", "stop the screen spinning"). The model
+     * test (eval/) found the model often answers these with advice instead of acting, so
+     * the common ones are handled here, instantly.
+     */
+    private fun intentRules(): List<Rule> = buildList {
+        val screen = "(?:the\\s+)?(?:screen|phone|display|it)"
+        add(Rule("(?:make|turn|switch|set|put|change)\\s+$screen\\s+(?:go\\s+|to\\s+|over\\s+to\\s+|into\\s+)?(?:the\\s+)?(dark|light)(?:\\s+(?:themed|theme|mode|look|colou?rs?))?") {
+            switchCall("dark_mode", if (it.groupValues[1].lowercase() == "dark") "on" else "off")
+        })
+        add(Rule("(?:i\\s+(?:need|want)\\s+to\\s+)?see\\s+(?:under|behind|inside|in|into)\\s+.+|(?:i\\s+need|give\\s+me)\\s+(?:some\\s+)?light|it's\\s+(?:too\\s+|so\\s+)?dark\\s+(?:in\\s+)?here|i\\s+can't\\s+see(?:\\s+anything)?(?:\\s+in\\s+here)?") {
+            switchCall("flashlight", "on")
+        })
+        add(Rule("(?:i'm\\s+|i\\s+am\\s+|we're\\s+|we\\s+are\\s+)?(?:about\\s+to\\s+|getting\\s+ready\\s+to\\s+)?(?:board|boarding|get\\s+on|getting\\s+on|take\\s+off|taking\\s+off)\\s+(?:my\\s+|our\\s+|a\\s+|the\\s+)?(?:flight|plane)") {
+            switchCall("airplane_mode", "on")
+        })
+        add(Rule("(?:we\\s+|i\\s+|we've\\s+|i've\\s+|just\\s+)?(?:just\\s+)?landed(?:[,\\s].*)?") { switchCall("airplane_mode", "off") })
+        add(Rule("stop\\s+$screen\\s+from\\s+(?:spinning|rotating|flipping|turning)(?:\\s+(?:the\\s+)?screen)?(?:\\s+around)?|stop\\s+(?:the\\s+)?screen\\s+(?:from\\s+)?(?:spinning|rotating|flipping)(?:\\s+around)?|(?:lock|keep)\\s+(?:the\\s+)?screen\\s+(?:upright|in\\s+portrait|from\\s+rotating)") {
+            switchCall("auto_rotate", "off")
+        })
+        add(Rule("(?:don't|do\\s+not)\\s+let\\s+(?:anyone|anybody|people|anything)\\s+(?:disturb|bother|interrupt)\\s+me(?:\\s+.*)?|i\\s+(?:don't|do\\s+not)\\s+want\\s+to\\s+be\\s+(?:disturbed|bothered|interrupted)(?:\\s+.*)?|hold\\s+(?:all\\s+)?(?:my\\s+)?(?:calls|notifications)") {
+            switchCall("do_not_disturb", "on")
+        })
+        add(Rule("(?:let|allow)\\s+(?:my\\s+)?(?:notifications|calls|alerts)\\s+(?:through|in)(?:\\s+again)?") { switchCall("do_not_disturb", "off") })
+        add(Rule("share\\s+(?:my\\s+|the\\s+)?(?:internet|connection|data|wifi)(?:\\s+with\\s+.+)?|(?:get|let)\\s+my\\s+(?:laptop|computer|tablet|ipad|pc)\\s+(?:online|on\\s+the\\s+internet|connected)") {
+            switchCall("hotspot", "on")
+        })
+        add(Rule("i\\s+(?:don't|do\\s+not)\\s+want\\s+(?:apps|anyone|anybody|people)\\s+(?:knowing|to\\s+know|seeing|tracking)\\s+where\\s+i\\s+am|stop\\s+(?:tracking|sharing)\\s+my\\s+location|stop\\s+(?:apps\\s+)?(?:from\\s+)?tracking\\s+me") {
+            switchCall("location", "off")
+        })
+        add(Rule("connect\\s+(?:me\\s+)?to\\s+(?:the\\s+)?wifi") { switchCall("wifi", "on") })
+        add(Rule("(?:get|go)\\s+(?:me\\s+)?off\\s+(?:the\\s+)?wifi(?:[,\\s].*)?|disconnect\\s+(?:me\\s+)?from\\s+(?:the\\s+)?wifi(?:[,\\s].*)?") { switchCall("wifi", "off") })
+        add(Rule("(?:stop|quit)\\s+using\\s+(?:cellular|mobile)(?:\\s+data)?|(?:save\\s+(?:my\\s+)?data,?\\s+)(?:stop|quit)\\s+using\\s+(?:cellular|mobile)(?:\\s+data)?") { switchCall("mobile_data", "off") })
+        // Android doesn't let apps pair a device; turning Bluetooth on is the part it allows.
+        add(Rule("(?:pair|connect)\\s+(?:to\\s+)?(?:my\\s+|the\\s+)?(?:headphones|earbuds|earphones|headset|bluetooth\\s+speaker|airpods|buds)") { switchCall("bluetooth", "on") })
+        add(Rule("let\\s+(?:the\\s+)?(?:phone|it)\\s+(?:pick|choose|set|decide|handle|adjust)\\s+(?:the\\s+)?brightness(?:\\s+.*)?") { switchCall("auto_brightness", "on") })
+        add(Rule("silence\\s+everything|(?:i'm|i\\s+am|we're)\\s+in\\s+(?:a\\s+|the\\s+)?(?:library|meeting|class|church|movie|cinema|theater|theatre)(?:[,\\s].*)?") { ringer("silent") })
+        add(Rule("make\\s+$screen\\s+half\\s+as\\s+bright") { brightness("50") })
+        add(Rule("(?:turn\\s+|set\\s+|put\\s+)?(?:the\\s+)?(?:screen\\s+)?brightness\\s+(all\\s+the\\s+way\\s+up|all\\s+the\\s+way\\s+down|up\\s+all\\s+the\\s+way|down\\s+all\\s+the\\s+way)") { brightness(level(it.groupValues[1])) })
+        add(Rule("pause\\s+(?:whatever's|whatever\\s+is|what's|what\\s+is)\\s+playing") { media("pause") })
+        add(Rule("go\\s+back\\s+to\\s+(?:the\\s+)?(?:previous|last)\\s+(?:track|song)|(?:the\\s+)?previous\\s+(?:track|song)") { media("previous") })
+        // Other ways of asking for things the rules below already understand: reworded and
+        // handed to them.
+        add(Rule("(?:i\\s+need|i\\s+want|get\\s+me|give\\s+me)\\s+an?\\s+alarm\\s+(.+)") { parse("set an alarm ${it.groupValues[1]}") })
+        add(Rule("time\\s+(?:my|the)\\s+.+?\\s+for\\s+(.+)") { parse("set a timer for ${it.groupValues[1]}") })
+        add(Rule("(?:don't|do\\s+not)\\s+let\\s+me\\s+forget\\s+(?:to\\s+|about\\s+)?(.+)", verbatim = true) { parse("remind me to ${it.groupValues[1]}") })
+        add(Rule("do\\s+i\\s+have\\s+(?:anything|something|any\\s+plans|plans|any\\s+meetings|meetings|any\\s+events|events)(?:\\s+(?:planned|scheduled|on))?\\s*(.*)") {
+            parse("what's on my calendar ${it.groupValues[1]}".trim())
+        })
+        // "Put on Taylor Swift" is music; "put on airplane mode" isn't (the switch rules have it).
+        add(Rule("put\\s+on\\s+(?:some\\s+)?(.+)") { m ->
+            val what = m.groupValues[1]
+            if (Regex("\\b(mode|light|alarm|timer|reminder|wifi|bluetooth|data|hotspot|location|dnd|disturb|saver|vibrate|silent|speaker|flashlight|torch)\\b", IC).containsMatchIn(what)) null
+            else parse("play $what")
+        })
     }
 
     private fun media(action: String) = ToolCall("media", mapOf("action" to action))
@@ -254,14 +318,19 @@ object CommandParser {
         else -> word
     }
 
+    private val alarmLabel = Regex("\\s+(?:labeled|labelled|called|named|that\\s+says|saying)\\s+(.+)$", IC)
+
+    /** "7:30", or "5 pm labeled pick up kids" (the label goes on the alarm). */
     private fun alarm(timeText: String): ToolCall? {
-        val clock = Quantities.parseClock(timeText) ?: return null
+        val label = alarmLabel.find(timeText)?.groupValues?.get(1)?.trim()
+        val clock = Quantities.parseClock(if (label != null) timeText.replace(alarmLabel, "") else timeText) ?: return null
         return ToolCall(
             "set_alarm",
             buildMap {
                 put("hour", clock.hour.toString())
                 put("minute", clock.minute.toString())
                 if (!clock.meridiemGiven) put("ambiguous", "true")
+                label?.takeIf { it.isNotEmpty() }?.let { put("label", it) }
             },
         )
     }
@@ -488,7 +557,10 @@ object CommandParser {
             m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.let { ToolCall("open_settings", mapOf("app" to it.trim().removePrefix("the ").removeSuffix(" app"))) }
         })
         add(Rule("(?:open|show|go\\s+to|take\\s+me\\s+to|bring\\s+up|launch|change|adjust)\\s+$page\\s+(?:settings?|options|page|preferences)") { m -> settings(m.groupValues[1]) })
-        add(Rule("(?:open|show|go\\s+to|take\\s+me\\s+to)\\s+(?:the\\s+)?settings\\s+(?:for|of)\\s+(.+)") { m -> settings(m.groupValues[1]) })
+        // "Settings for WhatsApp": a settings page if there's one by that name, else the app's own.
+        add(Rule("(?:open|show|go\\s+to|take\\s+me\\s+to)\\s+(?:the\\s+)?settings\\s+(?:for|of)\\s+(.+)") { m ->
+            settings(m.groupValues[1]) ?: ToolCall("open_settings", mapOf("app" to m.groupValues[1].trim().removePrefix("the ").removeSuffix(" app")))
+        })
         add(Rule("(?:open\\s+|show\\s+|go\\s+to\\s+)?(?:the\\s+)?(?:phone\\s+|system\\s+|android\\s+)?settings(?:\\s+app)?") { ToolCall("open_settings", mapOf("page" to "settings")) })
         add(Rule("$page\\s+settings") { m -> settings(m.groupValues[1]) })
 
@@ -511,7 +583,7 @@ object CommandParser {
             ToolCall("send_email", buildMap { put("contact", it); subject.trim().takeIf(String::isNotEmpty)?.let { s -> put("subject", s) }; body.trim().takeIf(String::isNotEmpty)?.let { b -> put("message", b) } })
         }
         add(Rule("$mailVerb\\s+(.+?)\\s+(?:about|with\\s+the\\s+subject|subject)\\s+(.+?)\\s+(?:saying|that\\s+says|and\\s+say)\\s+(.+)", verbatim = true) { email(it.groupValues[1], it.groupValues[2], it.groupValues[3]) })
-        add(Rule("$mailVerb\\s+(.+?)\\s+(?:saying|that\\s+says|and\\s+say|and\\s+tell\\s+(?:him|her|them))\\s+(.+)", verbatim = true) { email(it.groupValues[1], body = it.groupValues[2]) })
+        add(Rule("$mailVerb\\s+(.+?)\\s+(?:saying|that\\s+says|and\\s+say|and\\s+tell\\s+(?:him|her|them)|that)\\s+(.+)", verbatim = true) { email(it.groupValues[1], body = it.groupValues[2]) })
         add(Rule("$mailVerb\\s+(.+?)\\s+(?:about|with\\s+the\\s+subject|subject)\\s+(.+)", verbatim = true) { email(it.groupValues[1], subject = it.groupValues[2]) })
         add(Rule("$mailVerb\\s+(.+)", verbatim = true) { email(it.groupValues[1]) })
 
@@ -534,8 +606,10 @@ object CommandParser {
         addAll(assistantRules())
         // Questions about a setting, before the switch rules that change it.
         addAll(statusRules())
+        // What people say when they mean a setting without naming it, before the switch rules.
+        addAll(intentRules())
         val ringerNow = "(?:(?:my|the)\\s+)?(?:phone|ringer|ringtone|sound|it)"
-        add(Rule("am\\s+i\\s+(?:on\\s+)?(?:silent|vibrate|mute|muted)|is\\s+$ringerNow\\s+(?:on\\s+)?(?:silent|vibrate|muted|loud|on|off)|will\\s+(?:my\\s+)?phone\\s+ring|(?:check\\s+(?:the\\s+)?|what's\\s+(?:the\\s+)?)?ringer(?:\\s+(?:status|mode))?") { status("ringer_mode") })
+        add(Rule("am\\s+i\\s+(?:on\\s+)?(?:silent|vibrate|mute|muted)|is\\s+$ringerNow\\s+(?:on\\s+)?(?:silent|silenced|vibrate|muted|loud|on|off)|will\\s+(?:my\\s+)?phone\\s+ring|(?:check\\s+(?:the\\s+)?|what's\\s+(?:the\\s+)?)?ringer(?:\\s+(?:status|mode))?") { status("ringer_mode") })
         add(Rule("how\\s+bright\\s+is\\s+(?:my|the)\\s+(?:screen|display|phone)|what(?:'s| is)\\s+(?:my|the)\\s+(?:screen\\s+)?brightness(?:\\s+(?:at|level|set to))?|(?:check\\s+(?:the\\s+)?)?brightness(?:\\s+level)?") { status("brightness") })
         add(Rule("how\\s+loud\\s+is\\s+(?:it|the music|my phone|the volume|the sound)|what(?:'s| is)\\s+(?:my|the)\\s+(?:media\\s+|music\\s+)?volume(?:\\s+(?:at|level|set to))?|(?:check\\s+(?:the\\s+)?)?volume(?:\\s+level)?|is\\s+(?:the\\s+)?(?:music|media|volume|audio)\\s+muted") { status("volume") })
         add(Rule("what(?:'s| is)\\s+(?:on|turned on|switched on)|what\\s+(?:settings|things|stuff)\\s+(?:are|is)\\s+(?:on|turned on)|(?:what's\\s+my\\s+|give\\s+me\\s+a\\s+|my\\s+)?(?:(?:phone|quick settings|settings|connection|connectivity)\\s+)?status(?:\\s+(?:report|update|check))?") { status("all") })

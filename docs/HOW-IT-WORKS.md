@@ -67,7 +67,12 @@ settings, where Android keeps the "Voice input" choice.
    wifi", "shut the wifi off" or "wifi off"; turning brightness up can be "brighter" or "the
    screen is too dark". Message text is read exactly as said, so a text ending in "thanks" or
    "now" keeps it. A sentence with several commands ("turn off wifi and bluetooth") is split
-   into one each, with the verb carried over; if any part isn't understood, nothing runs.
+   into one each, with the verb carried over; if any part isn't understood, nothing runs,
+   except a remark before the request ("it's way too bright in here, make the screen dark"),
+   which is skipped. Situations that mean a setting are understood too: "I'm about to board
+   my flight" (airplane mode), "share my internet with my laptop" (hotspot), "stop the screen
+   spinning" (auto-rotate), "I'm in a library" (silent), "time my eggs for 7 minutes". Most
+   of these came from the model test, where the model gave advice instead of acting.
    Numbers said as words, clock times and durations are handled by `engine/Quantities.kt`
    ("seven thirty pm", "quarter to seven", "an hour and a half", "a couple of minutes"). An
    alarm without am/pm ("wake me at 6") goes to whichever 6 o'clock comes next.
@@ -139,6 +144,10 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
 - **Phone actions report what really happened.** When the model asks for a phone tool, only
   the tool's own result is shown, never the model's words about it: those are written before
   anything runs, and could claim "Dark mode is off" when it wasn't.
+- **Saying yes to an offer.** When the model offers a phone action and asks ("I'll turn off
+  cellular data. Would you like me to?"), a plain "yes" does exactly that straight away, if
+  it's something the quick rules understand (`engine/Offers.kt`); otherwise the "yes" goes to
+  the model, which thinks first.
 - **No pretending.** For a request that sounded like a phone command, if the model called no
   tool but its reply says it did something ("Dark mode is now on.", "*(Reminder set)*",
   "I'll call Dave for you." with no question after it), the reply is replaced by "I didn't
@@ -350,6 +359,7 @@ timers are created in your own clock app, which rings them.
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
 | `llm/GranitePrompt.kt` | Granite's prompt format and tool-call reading |
+| `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |

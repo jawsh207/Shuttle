@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import app.shuttle.assistant.chats.ChatStore
 import app.shuttle.assistant.engine.ActionClaims
+import app.shuttle.assistant.engine.Offers
+import app.shuttle.assistant.engine.Replies
 import app.shuttle.assistant.engine.CONFIRMED
 import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.CONFIRMED
@@ -271,6 +273,11 @@ class AssistantViewModel : ViewModel() {
                 }
                 after(close)
             }
+        }
+        // "Yes" to the model offering a phone action ("I'll turn off cellular data. Would you
+        // like me to?"): do exactly that, now, when it's something the quick rules know.
+        exchanges.lastOrNull()?.takeIf { it.fromModel && Replies.yesNo(asked) == Replies.Answer.YES }?.let { last ->
+            Offers.call(last.result.text)?.let { return runCalls(context, listOf(it), asked, after = after) }
         }
         // "Turn it off", "it's still on", "try again": the last phone command, done properly.
         // Answered here, never by the model, which might only say it had done it.
@@ -729,11 +736,16 @@ class AssistantViewModel : ViewModel() {
         step(0)
     }
 
-    /** Whether the exchange before [id] in its chat ran a phone tool ("turn it back on" follows it). */
+    /**
+     * Whether the exchange before [id] in its chat ran a phone tool ("turn it back on" follows
+     * it) or was the model offering one ("yes" answers it): either way, think first.
+     */
     private fun lastWasCommand(id: Int): Boolean {
         val list = listOf(id)
         val i = list.indexOfFirst { it.id == id }
-        return i > 0 && list[i - 1].call != null
+        if (i <= 0) return false
+        val before = list[i - 1]
+        return before.call != null || (before.fromModel && Offers.isOffer(before.result.text))
     }
 
     private fun replace(id: Int, change: (Exchange) -> Exchange) {

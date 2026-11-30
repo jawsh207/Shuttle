@@ -496,4 +496,54 @@ class CommandParserTest {
         check("switch to light mode", call("dark_mode", "state" to "off"))
         check("switch to dark mode", call("dark_mode", "state" to "on"))
     }
+
+    // Wordings from the model test (eval/cases.tsv) that the model answered with advice.
+    @Test fun situationsMeanSettings() {
+        check("I'm about to board my flight", call("airplane_mode", "state" to "on"))
+        check("landed, get me back online", call("airplane_mode", "state" to "off"))
+        check("I need to see under the couch", call("flashlight", "state" to "on"))
+        check("stop the phone from spinning the screen around", call("auto_rotate", "state" to "off"))
+        check("don't let anyone disturb me for a while", call("do_not_disturb", "state" to "on"))
+        check("let notifications through again", call("do_not_disturb", "state" to "off"))
+        check("share my internet with my laptop", call("hotspot", "state" to "on"))
+        check("I don't want apps knowing where I am", call("location", "state" to "off"))
+        check("connect to wifi please", call("wifi", "state" to "on"))
+        check("get off the wifi, it's terrible", call("wifi", "state" to "off"))
+        check("save my data, stop using cellular", call("mobile_data", "state" to "off"))
+        check("pair my headphones", call("bluetooth", "state" to "on"))
+        check("let the phone pick the brightness by itself", call("auto_brightness", "state" to "on"))
+        check("I'm in a library, silence everything", call("ringer_mode", "mode" to "silent"))
+        check("make the screen go dark themed", call("dark_mode", "state" to "on"))
+        check("switch the phone over to the light look", call("dark_mode", "state" to "off"))
+        check("brightness all the way up", call("brightness", "level" to "max"))
+        check("make the screen half as bright", call("brightness", "level" to "50"))
+        check("pause whatever's playing", call("media", "action" to "pause"))
+        check("go back to the previous track", call("media", "action" to "previous"))
+    }
+
+    @Test fun rewordedRequests() {
+        check("is my wifi actually on right now", call("status", "setting" to "wifi"))
+        check("is the ringer silenced", call("status", "setting" to "ringer_mode"))
+        check("what's switched on at the moment", call("status", "setting" to "all"))
+        check("time my eggs for 7 minutes", call("set_timer", "seconds" to "420"))
+        check("do I have anything today", call("calendar_events", "day" to "today"))
+        check("set an alarm at 5 pm labeled pick up kids", call("set_alarm", "hour" to "17", "minute" to "0", "label" to "pick up kids"))
+        check("open settings for whatsapp", call("open_settings", "app" to "whatsapp"))
+        assertEquals("tomorrow", CommandParser.parse("don't let me forget to call the dentist tomorrow")?.args?.get("when"))
+        assertEquals("send_email", CommandParser.parse("email my boss that I'm sick today")?.name)
+        assertEquals("boss", CommandParser.parse("email my boss that I'm sick today")?.args?.get("contact"))
+        assertEquals("play_music", CommandParser.parse("put on Taylor Swift")?.name)
+    }
+
+    @Test fun remarksBeforeARequest() {
+        assertEquals(listOf(call("dark_mode", "state" to "on")), CommandParser.parseAll("it's way too bright in here, can you make the screen go dark themed"))
+        assertEquals(listOf(call("do_not_disturb", "state" to "off")), CommandParser.parseAll("I'm done with my meeting, let notifications through again"))
+    }
+
+    @Test fun situationRulesDontOverreach() {
+        assertEquals("airplane_mode", CommandParser.parse("put on airplane mode")?.name)
+        check("what's the capital of australia", null)
+        check("I'm in the mood for pizza", null)
+        check("share a photo", null)
+    }
 }
