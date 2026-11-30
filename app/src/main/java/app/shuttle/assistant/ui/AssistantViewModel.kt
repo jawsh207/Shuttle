@@ -278,7 +278,7 @@ class AssistantViewModel : ViewModel() {
         FollowUps.resolve(asked, lastCall)?.let { call ->
             // A bare "again"/"try again" after a model answer is about that answer instead.
             val retryOnly = call.args == (lastCall!!.args - CONFIRMED)
-            if (!retryOnly || lastIsCommand) return runCalls(context, listOf(call), asked, after)
+            if (!retryOnly || lastIsCommand) return runCalls(context, listOf(call), asked, after = after)
         }
         val model = ModelManager.ready
         // Mid-conversation with the model, a follow-up like "continue" or "next" means "go on
@@ -301,7 +301,7 @@ class AssistantViewModel : ViewModel() {
             return if (model != null) askModel(context, asked, model, after, search = query) else searchOnly(asked, query, after)
         }
         if (calls.isNotEmpty()) {
-            return runCalls(context, calls, asked, after)
+            return runCalls(context, calls, asked, after = after)
         }
         // Sums, conversions and the time elsewhere: answered on the spot, even mid-chat.
         InstantAnswers.answer(asked, ZonedDateTime.now(), DateFormat.is24HourFormat(context))?.let { answer ->
@@ -534,7 +534,7 @@ class AssistantViewModel : ViewModel() {
                     val target = listOf(placeholderId)
                     val i = target.indexOfFirst { it.id == placeholderId }
                     if (i >= 0) target.removeAt(i)
-                    runCalls(context, actions, asked, after, target)
+                    runCalls(context, actions, asked, target, after)
                 }
             }
         }
@@ -668,8 +668,8 @@ class AssistantViewModel : ViewModel() {
         context: Context,
         calls: List<ToolCall>,
         firstAsked: String,
-        after: (Boolean) -> Unit,
         into: MutableList<Exchange> = exchanges,
+        after: (Boolean) -> Unit,
     ) {
         var close = false
         fun step(i: Int) {
