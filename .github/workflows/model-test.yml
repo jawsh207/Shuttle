@@ -105,7 +105,7 @@ jobs:
 
       - name: Server log
         if: failure()
-        run: grep -v "log_server_r" server.log | tail -60 || true
+        run: tail -60 server.log || true
 
       - name: Report
         if: always()

@@ -34,15 +34,21 @@ class ModelEvalTest {
         val url = System.getenv("SHUTTLE_EVAL_URL")
         assumeTrue("SHUTTLE_EVAL_URL not set", !url.isNullOrBlank())
         val cases = load(File(root(), "eval/cases.tsv"))
+        val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
+        report.parentFile?.mkdirs()
         val outcomes = cases.map { c ->
-            val raw = complete(url!!, prompt(c))
+            val raw = try {
+                complete(url!!, prompt(c))
+            } catch (e: Exception) {
+                // The server refused the request: say why on the run's page, not just here.
+                report.writeText("# Model test\n\nThe model server refused a request:\n\n```\n${e.message}\n```\n")
+                throw e
+            }
             val got = GranitePrompt.toolCalls(raw).mapNotNull(ModelPrompts::sanitize)
             Outcome(c, matches(c.expected, got), got, raw)
         }
         val passed = outcomes.count { it.ok }
         val share = passed.toDouble() / outcomes.size
-        val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
-        report.parentFile?.mkdirs()
         report.writeText(markdown(outcomes))
         println("Model test: $passed of ${outcomes.size} passed. Report: ${report.absolutePath}")
         val min = System.getenv("SHUTTLE_EVAL_MIN")?.toDoubleOrNull() ?: 0.0
@@ -112,7 +118,7 @@ class ModelEvalTest {
         conn.setRequestProperty("Content-Type", "application/json")
         conn.outputStream.use { it.write(body.toByteArray()) }
         val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().readText()
-        check(conn.responseCode in 200..299) { "Server said ${conn.responseCode}: ${text.take(300)}" }
+        check(conn.responseCode in 200..299) { "Server said ${conn.responseCode}: ${text.take(2000)}" }
         return Json.parse(text).field("content") as? String ?: ""
     }
 
