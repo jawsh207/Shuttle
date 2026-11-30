@@ -204,8 +204,14 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   is told to treat short or vague messages as follow-ups and to build on its earlier
   answers when asked to continue, expand or change one. Only real answers are sent: Shuttle's
   own notes (errors, "Stopped.") are left out so the model doesn't repeat them.
-- **Searching the web.** `search/WebSearch.kt` asks DuckDuckGo's plain-HTML results page, then
-  Wikipedia's search API (in the phone's language); `search/SearchResults.kt` reads
+- **Searching the web.** `engine/SearchKinds.kt` sorts the question first: place questions
+  (opening hours, "nearest…", "…near me") go to OpenStreetMap's Nominatim search
+  (`search/OsmPlaces.kt`) within about 25 km of the phone's rounded location, returning each
+  place's address and its opening hours, phone and website when mapped; settled facts ("who
+  was…", "what is…" with nothing current about them) go to Wikipedia; and if either finds
+  nothing, or for anything else, `search/WebSearch.kt` asks DuckDuckGo's plain-HTML results
+  page, then Wikipedia's search API (in the phone's language). Wikipedia and OpenStreetMap allow
+  reuse with credit, which the sources under each answer give. `search/SearchResults.kt` reads
   DuckDuckGo's page (skipping ads, and spotting its "are you a robot?" page, which counts as no
   results) and writes the results out for the model. The model is told to search for anything
   current or likely to have changed. When it asks for `web_search`, or the user says "search
@@ -356,7 +362,8 @@ timers are created in your own clock app, which rings them.
 | `MainActivity.kt` | Launcher entry: the full-screen chat, with Settings over it |
 | `ui/ChatScreen.kt` | Full-screen chat: search bar, saved-chat list, new chat, settings gear, greeting and suggestions |
 | `engine/SearchHints.kt` | When to search without being asked: current questions, "I can't know" answers, "search it" |
-| `search/WebSearch.kt` | Web search: DuckDuckGo's HTML results, then Wikipedia |
+| `search/WebSearch.kt` | Searching: the source that fits first, then DuckDuckGo's HTML results and Wikipedia |
+| `engine/SearchKinds.kt`, `search/OsmPlaces.kt` | Sorting a question to a source; nearby places and opening hours from OpenStreetMap |
 | `search/SearchResults.kt` | Reading DuckDuckGo's results page; results written out for the model |
 | `llm/LlamaEngine.kt` | Kotlin side of the native bridge to llama.cpp |
 | `llm/AnswerService.kt` | Keeps Shuttle running (with a notification) while an answer is written |

@@ -22,10 +22,12 @@ import app.shuttle.assistant.engine.InstantAnswers
 import app.shuttle.assistant.engine.Memory
 import app.shuttle.assistant.engine.Routines
 import app.shuttle.assistant.engine.SearchHints
+import app.shuttle.assistant.engine.SearchKinds
 import app.shuttle.assistant.engine.SmallTalk
 import app.shuttle.assistant.engine.ThinkHints
 import app.shuttle.assistant.engine.Source
 import app.shuttle.assistant.engine.ToolCall
+import app.shuttle.assistant.tools.WeatherTool
 import app.shuttle.assistant.engine.ToolResult
 import app.shuttle.assistant.llm.AnswerService
 import app.shuttle.assistant.llm.GranitePrompt
@@ -667,7 +669,9 @@ class AssistantViewModel : ViewModel() {
     private fun searchWeb(query: String, done: (List<SearchResult>?, String?) -> Unit) {
         background.execute {
             val (results, error) = try {
-                WebSearch.search(query) to null
+                // Place questions ("is the library open") search near the phone, if it may know where it is.
+                val near = if (SearchKinds.kind(query) == SearchKinds.Kind.PLACE) appContext?.let { WeatherTool.approximateLocation(it) } else null
+                WebSearch.search(query, near) to null
             } catch (_: WebSearch.Blocked) {
                 null to "Shuttle isn't allowed to use the network, so it can't search. Turn on its Network permission in App info."
             } catch (e: Exception) {

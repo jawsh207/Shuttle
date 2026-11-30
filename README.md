@@ -128,9 +128,14 @@ Shuttle searches and answers again rather than asking you to. You can also ask o
 "google…", "find out … online". Before the model is downloaded, a search shows the results
 themselves.
 
-- **Sources:** DuckDuckGo's plain-HTML results, then Wikipedia (in the phone's language). No
+- **Sources:** it starts with the one that fits. Opening hours and nearby places ("is the
+  library open on Sunday?", "nearest pharmacy") come from OpenStreetMap, around where the phone
+  is; settled facts ("who was Ada Lovelace?") from Wikipedia; news, prices, scores and anything
+  else from DuckDuckGo's plain-HTML results, then Wikipedia (in the phone's language). No
   account, key or server of Shuttle's own.
-- **What's sent:** only the search words, never the rest of the chat.
+- **What's sent:** only the search words, never the rest of the chat. For a place question,
+  also a box of about 25 km around the phone's location, rounded to about a kilometre (only
+  with the Location permission; without it, place questions use the web search).
 - **Limits:** DuckDuckGo sometimes answers with a "prove you're not a robot" page instead of
   results, especially to unusual networks; Shuttle then uses Wikipedia alone. Sources aren't
   kept when a chat is saved, only the answer.
@@ -264,7 +269,7 @@ Settings (the gear in the chat's search bar) lets you grant things ahead of time
 | Notification access (optional, special) | Reading notifications and replying to messages, when asked |
 | Calendar | "What's on my calendar?" |
 | Call logs | "Who called?" and "call them back" |
-| Approximate location | The weather where you are, when no place is named |
+| Approximate location | The weather where you are, when no place is named; places near you ("is the library open?") |
 | Foreground service (granted at install) | Finishing an answer after you close the app, with a "Shuttle is answering…" notification |
 | Notifications (Android 13+) | Showing reminders (and the model download's progress) |
 | Alarms and reminders (exact alarms, granted at install) | Reminders on time; set again after a restart |

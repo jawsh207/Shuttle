@@ -1,5 +1,6 @@
 package app.shuttle.assistant.search
 
+import app.shuttle.assistant.engine.SearchKinds
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -12,7 +13,12 @@ import java.util.Locale
 /**
  * Looking things up online, with no account, key or server of our own.
  *
- * Two public sources, asked in turn:
+ * Which source goes first depends on the question ([SearchKinds]): opening hours and nearby
+ * places go to OpenStreetMap ([OsmPlaces]) around the phone's approximate location, settled
+ * facts to Wikipedia, and only anything else (news, prices, scores) to the general web search
+ * first. Wikipedia and OpenStreetMap allow reuse with credit, which every answer's sources give.
+ *
+ * The general sources, asked in turn:
  * - **DuckDuckGo's plain-HTML results** (html.duckduckgo.com). Broad web results. It sometimes
  *   answers with a "prove you're not a robot" page instead, especially to unusual networks; that
  *   counts as no results, never as an error.
@@ -29,8 +35,37 @@ object WebSearch {
 
     private const val UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
-    /** Up to about six results, DuckDuckGo first, then Wikipedia. Throws [Blocked] or IOException. */
-    fun search(query: String): List<SearchResult> {
+    /**
+     * Results for [query], starting with the source that fits it; [near] is the phone's rounded
+     * location for place questions (null to skip OpenStreetMap). Throws [Blocked] or IOException.
+     */
+    fun search(query: String, near: Pair<Double, Double>? = null): List<SearchResult> {
+        when (SearchKinds.kind(query)) {
+            SearchKinds.Kind.PLACE -> {
+                val name = SearchKinds.placeName(query)
+                if (name != null && near != null) {
+                    val places = runCatching { osm(name, near) }.getOrDefault(emptyList())
+                    if (places.isNotEmpty()) return places
+                }
+            }
+            SearchKinds.Kind.REFERENCE -> {
+                val wiki = runCatching { wikipedia(query, 3) }.getOrDefault(emptyList())
+                if (wiki.isNotEmpty()) return wiki
+            }
+            SearchKinds.Kind.GENERAL -> {}
+        }
+        return general(query)
+    }
+
+    private fun osm(name: String, near: Pair<Double, Double>): List<SearchResult> {
+        // Nominatim asks apps to say who they are.
+        val (code, body) = get(OsmPlaces.url(name, near.first, near.second), "Shuttle assistant (https://github.com/jawsh207/Shuttle)")
+        if (code != 200) return emptyList()
+        return OsmPlaces.parse(body)
+    }
+
+    /** Up to about six results, DuckDuckGo first, then Wikipedia. */
+    private fun general(query: String): List<SearchResult> {
         var networkErrors = 0
         val web = try {
             duckDuckGo(query)
@@ -68,11 +103,11 @@ object WebSearch {
     private fun blocked(e: IOException) =
         e is UnknownHostException || (e is SocketException && (e.message?.contains("EACCES") == true || e.message?.contains("Permission denied") == true))
 
-    private fun get(url: String): Pair<Int, String> {
+    private fun get(url: String, agent: String = UA): Pair<Int, String> {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000
         conn.readTimeout = 15_000
-        conn.setRequestProperty("User-Agent", UA)
+        conn.setRequestProperty("User-Agent", agent)
         conn.setRequestProperty("Accept-Language", Locale.getDefault().toLanguageTag() + ",en;q=0.5")
         try {
             val code = conn.responseCode

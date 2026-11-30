@@ -131,6 +131,18 @@ internal object WeatherTool {
         }
     }
 
+    /**
+     * The phone's location rounded to about a kilometre, for searching nearby places, or null
+     * without the Location permission. Blocking: off the main thread only.
+     */
+    fun approximateLocation(context: Context): Pair<Double, Double>? {
+        val granted = context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) return null
+        val here = runCatching { locate(context) }.getOrNull() ?: return null
+        return Math.round(here.latitude * 100) / 100.0 to Math.round(here.longitude * 100) / 100.0
+    }
+
     /** A recent known location, or a fresh one (waiting up to 10 seconds). On the worker thread. */
     @Suppress("MissingPermission")
     private fun locate(context: Context): Location? {
