@@ -494,11 +494,11 @@ class AssistantViewModel : ViewModel() {
         val mayDefer = round == 0
         var showing = !mayDefer
         val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw)) }
-        val thinking = mode != GranitePrompt.Think.OFF
+        val thinks = mode != GranitePrompt.Think.OFF
         LocalModel.generate(
             model.file, prompt,
-            maxTokens = if (thinking) 1024 + ModelPrompts.THINKING_BUDGET else 1024,
-            shouldStop = stopForSearch, thinking = thinking,
+            maxTokens = if (thinks) 1024 + ModelPrompts.THINKING_BUDGET else 1024,
+            shouldStop = stopForSearch, thinking = thinks,
         ) { event ->
             when (event) {
                 is LocalModel.Event.Status -> replace(placeholderId) { it.copy(status = if (round > 0) "Reading the results…" else event.text) }
