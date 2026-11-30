@@ -17,6 +17,7 @@
 
 #include <jni.h>
 #include <android/log.h>
+#include <cstring>
 
 #include <algorithm>
 #include <atomic>
@@ -177,8 +178,15 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
     // answers are untouched. A grammar that fails to parse is skipped rather than fatal.
     const char * cgrammar = jgrammar ? env->GetStringUTFChars(jgrammar, nullptr) : nullptr;
     if (cgrammar && cgrammar[0] != '\0' && max_tokens > 0) {
-        const char * triggers[] = { "<tool_call>" };
-        llama_sampler * g = llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", triggers, 1, nullptr, 0);
+        // Granite has "<tool_call>" as one token of its own: trigger on that token when it is,
+        // on the text otherwise.
+        const char * trigger = "<tool_call>";
+        llama_token ids[4];
+        const int n_ids = llama_tokenize(e->vocab, trigger, static_cast<int32_t>(strlen(trigger)), ids, 4, false, true);
+        const char * patterns[] = { trigger };
+        llama_sampler * g = n_ids == 1
+            ? llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", nullptr, 0, ids, 1)
+            : llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", patterns, 1, nullptr, 0);
         if (g) llama_sampler_chain_add(smpl, g);
     }
     if (cgrammar) env->ReleaseStringUTFChars(jgrammar, cgrammar);

@@ -108,6 +108,8 @@ class ModelEvalTest {
             append(",\"n_predict\":96,\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
             append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":7,\"cache_prompt\":true")
             append(",\"grammar\":").append(quote(ModelPrompts.grammar))
+            // "<tool_call>" is a single token in Granite: the server wants it marked as kept.
+            append(",\"preserved_tokens\":[").append(quote(ToolGrammar.TRIGGER)).append("]")
             append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":1,\"value\":").append(quote(ToolGrammar.TRIGGER)).append("}]}")
         }
         val conn = URI(url.trimEnd('/') + "/completion").toURL().openConnection() as HttpURLConnection
