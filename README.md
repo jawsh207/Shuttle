@@ -295,6 +295,12 @@ To build locally: `./gradlew assembleRelease`, `assemblePreview` (optimized, tes
 `./gradlew testDebugUnitTest`. Requires JDK 17, an Android SDK with compileSdk 37, and the Android NDK and CMake (Android Studio
 installs both when asked).
 
+**Model test.** `eval/cases.tsv` lists requests and the tool call the model should make for
+each. **Actions › Model test** runs them through the real model on GitHub's machines (it also
+runs when the model's instructions or tools change) and puts the score and every miss on the
+run's page. To run it yourself, start llama.cpp's `llama-server` with the model and run
+`SHUTTLE_EVAL_URL=http://localhost:8080 ./gradlew testDebugUnitTest --tests '*ModelEvalTest'`.
+
 ### Releases
 
 Push `release-notes/vX.Y.Z.md` to `main`, or run **Actions › Build release** and pick the

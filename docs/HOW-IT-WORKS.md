@@ -86,6 +86,13 @@ settings, where Android keeps the "Voice input" choice.
      the opposite ("Wi-Fi is on. Turn it off?"). Android hides the hotspot's state from apps,
      so that question offers its settings instead. The flashlight's state only arrives through
      a notification from Android, which Shuttle starts listening for when the panel opens.
+   - **Switches are read before and after** (`tools/SwitchCheck.kt`, deciding in
+     `engine/SwitchState.kt`). Anything `Status.kt` can read is checked first: "turn off dark
+     mode" when it's already off says so instead of opening settings or tapping a tile, and
+     "toggle" goes by the phone's real state. After Shuttle changes a setting itself
+     (auto-rotate, adaptive brightness) or taps its Quick Settings tile, the setting is read
+     again (for up to a few seconds for tiles), and if it didn't change the card says
+     "I tried, but … is still on." instead of claiming it worked.
 5. **A card shows what happened** (`ui/AssistantPanel.kt`), with copy and read-aloud buttons
    under each answer (copying drops the Markdown symbols; reading uses the phone's
    text-to-speech, and tapping again stops it), with any Markdown in an answer
@@ -132,6 +139,20 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
 - **Phone actions report what really happened.** When the model asks for a phone tool, only
   the tool's own result is shown, never the model's words about it: those are written before
   anything runs, and could claim "Dark mode is off" when it wasn't.
+- **Tool calls are held to the real tools.** `llm/ToolGrammar.kt` turns the model's tool list
+  into a llama.cpp grammar. Nothing is constrained while the model writes an answer, but once
+  it writes `<tool_call>`, it can only write a tool it was given, that tool's parameter
+  names, and for fixed choices one of the allowed values ("dark_mode", "on"/"off"/"toggle"),
+  and the reply ends after the last call. So it can't invent a tool or a setting, or leave a
+  call half-written.
+- **The model test.** `eval/cases.tsv` lists requests that reach the model (unusual wordings,
+  follow-ups like "turn it back on", questions that should be searched, questions that
+  should just be answered) with the tool call each should make.
+  `app/src/test/.../llm/ModelEvalTest.kt` sends each one to the real model with the app's
+  own prompt, tools, grammar and sampling, and scores the calls. It runs in the "Model test"
+  workflow (`.github/workflows/model-test.yml`) on GitHub's machines, whenever something the
+  model sees changes or by hand; the report is on the run's page. Elsewhere the test is
+  skipped.
 - **Stopping.** Stop asks the native code to abort, which llama.cpp checks during every step of
   its work, so it stops even while a long prompt is still being read.
 - **Getting the model.** `llm/ModelManager.kt` keeps track of it and `llm/ModelDownloadService.kt`
@@ -318,8 +339,10 @@ timers are created in your own clock app, which rings them.
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
 | `llm/GranitePrompt.kt` | Granite's prompt format and tool-call reading |
+| `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
+| `eval/cases.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |
 | `llm/ModelPrompts.kt` | The model's instructions, its tools, and the argument safety check |
-| `app/src/main/cpp/shuttle_llm.cpp` | Native bridge: load, generate, free |
+| `app/src/main/cpp/shuttle_llm.cpp` | Native bridge: load, generate (with the tool grammar), free |
 | `models/manifest.json` | The project's current model choice, read by the app |
 | `chats/ChatStore.kt` | Saved chats: one private text file each; listing, search, delete |
 | `chats/ChatPrefs.kt` | Whether chats are saved |
@@ -363,6 +386,7 @@ timers are created in your own clock app, which rings them.
 | `tools/places/make_places.py`, `.github/workflows/places.yml` | Build the place list from GeoNames and commit it (Actions › Update place list) |
 | `engine/Json.kt` | A small JSON reader (testable without Android) |
 | `engine/SettingsPages.kt` | Settings pages by name |
+| `tools/SwitchCheck.kt`, `engine/SwitchState.kt` | Reading a switch before and after changing it |
 | `engine/QuickTileNames.kt` | Tile labels for each switch, name matching, reading on/off |
 | `tools/icon/make_icon.py` | Draws the launcher icon (foreground and one-colour version) and an SVG preview; run it from the repo root after changing a shape |
 | `docs/tools.json` | Generated tool list for model work (kept in sync by a unit test) |

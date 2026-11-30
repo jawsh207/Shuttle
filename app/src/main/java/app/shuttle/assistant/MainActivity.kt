@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
         DeviceTools.prepare(this)
         ModelManager.start(this)
         // Load the model and read its instructions now, so the first question is quick.
-        LocalModel.configure(ModelPrompts.prefix(), File(filesDir, "model-state"))
+        LocalModel.configure(ModelPrompts.prefix(), File(filesDir, "model-state"), ModelPrompts.grammar)
         ModelManager.ready?.let { LocalModel.prepareAfterFirstFrame(it.file) }
         val prefs = VoicePrefs(this)
         val chatPrefs = ChatPrefs(applicationContext)

@@ -27,7 +27,9 @@ import java.util.concurrent.TimeUnit
 /**
  * Switching things by tapping their Quick Settings tile, through [QuickTilesService]: open the
  * shade, find the tile by its label (paging through Quick Settings if needed), read whether
- * it's on, tap it if that changes anything, check it worked, and close the shade.
+ * it's on, tap it if that changes anything, check it worked, and close the shade. Before
+ * opening the shade and after closing it, the setting itself is read where Android allows
+ * ([SwitchCheck]), so "already off" and "it didn't change" come from the phone, not the tile.
  *
  * Used for the `quick_setting` tool (any tile by name), and, when the service is on, for the
  * switches Android won't let apps change (Wi-Fi, mobile data, NFC, Bluetooth, airplane mode,
@@ -87,15 +89,25 @@ object QuickTiles {
     /** Taps the tile for [call] in the background; [done] gets the result on the main thread. */
     fun run(context: Context, call: ToolCall, done: (ToolResult) -> Unit) {
         worker.execute {
+            // Already as asked: say so without opening Quick Settings. "Toggle" becomes the
+            // real opposite of what the phone reports, not of what a tile looks like.
+            val (already, checked) = SwitchCheck.before(context, call)
+            if (already != null) {
+                main.post { done(already) }
+                return@execute
+            }
             val outcome = try {
-                flip(call)
+                flip(checked)
             } catch (e: Exception) {
                 Outcome.Failed("Something went wrong tapping the tile (${e.message ?: e.javaClass.simpleName}).")
             }
+            // Read it back: a tap Android accepted isn't proof the setting changed.
+            // (Not when a dialog was left for the user to finish.)
+            val result = (outcome as? Outcome.Done)?.takeIf { "finish it there" !in it.text }?.let { SwitchCheck.after(context, checked, ToolResult.Done(it.text), waitMs = 2500) }
             main.post {
                 done(
                     when (outcome) {
-                        is Outcome.Done -> ToolResult.Done(outcome.text)
+                        is Outcome.Done -> result ?: ToolResult.Done(outcome.text)
                         is Outcome.Failed -> ToolResult.Failed(outcome.text)
                         // A switch still has its panel or settings page to fall back on.
                         is Outcome.NotFound -> if (call.name != "quick_setting") fallback(context, call, outcome.seen) else notFound(call, outcome.seen)

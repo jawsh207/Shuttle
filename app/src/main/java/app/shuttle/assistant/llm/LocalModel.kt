@@ -45,10 +45,16 @@ object LocalModel {
     @Volatile private var prefix: String = ""
     @Volatile private var stateDir: File? = null
 
-    /** The prompt start every request shares, and where its saved state is kept. */
-    fun configure(prefix: String, stateDir: File) {
+    @Volatile private var grammar: String = ""
+
+    /**
+     * The prompt start every request shares, where its saved state is kept, and the grammar
+     * that holds the model to the tools it was given once it starts a call ([ToolGrammar]).
+     */
+    fun configure(prefix: String, stateDir: File, grammar: String = "") {
         this.prefix = prefix
         this.stateDir = stateDir
+        this.grammar = grammar
     }
 
     /** One file per model and instructions; a change to either reads them afresh. */
@@ -75,7 +81,7 @@ object LocalModel {
             try {
                 if (!ensureLoaded(file) || prefix.isEmpty()) return@execute
                 // Cheap when the state was restored: everything but the last token is reused.
-                val code = LlamaEngine.nativeGenerate(handle, prefix, 0, 0f) { false }
+                val code = LlamaEngine.nativeGenerate(handle, prefix, 0, 0f, "") { false }
                 val state = stateFile(file)
                 if (code == 0 && state != null && !state.exists()) {
                     state.parentFile?.mkdirs()
@@ -130,7 +136,7 @@ object LocalModel {
                 post(onEvent, Event.Status("Thinking…"))
                 val out = StringBuilder()
                 var lastSent = 0L
-                val code = LlamaEngine.nativeGenerate(handle, prompt, maxTokens, temperature) { bytes ->
+                val code = LlamaEngine.nativeGenerate(handle, prompt, maxTokens, temperature, grammar) { bytes ->
                     out.append(String(bytes, Charsets.UTF_8))
                     val now = System.currentTimeMillis()
                     // Update the screen at most ~20 times a second.

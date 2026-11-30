@@ -1,0 +1,160 @@
+package app.shuttle.assistant.llm
+
+import app.shuttle.assistant.engine.Json
+import app.shuttle.assistant.engine.ToolCall
+import app.shuttle.assistant.engine.field
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import java.time.LocalDate
+
+/**
+ * Scores the real model on `eval/cases.tsv`: each request is sent with exactly the prompt,
+ * tool list and grammar the app uses, and the tool calls it writes are compared with the
+ * expected ones.
+ *
+ * Runs only where a llama.cpp server with the model is reachable (`SHUTTLE_EVAL_URL`), which
+ * is the "Model test" workflow; everywhere else it's skipped. It writes a Markdown report to
+ * `SHUTTLE_EVAL_REPORT` (default `build/model-eval.md`) and fails when the share of passing
+ * cases is under `SHUTTLE_EVAL_MIN` (0 to 1; default 0, report only).
+ *
+ * The sampling matches the phone's (temperature 0.3, top-p 0.95, min-p 0.05, a light repeat
+ * penalty) with a fixed seed, so runs are comparable.
+ */
+class ModelEvalTest {
+
+    private data class Case(val section: String, val request: String, val expected: List<ToolCall>?, val earlier: List<String>)
+    private data class Outcome(val case: Case, val ok: Boolean, val got: List<ToolCall>, val raw: String)
+
+    @Test
+    fun model() {
+        val url = System.getenv("SHUTTLE_EVAL_URL")
+        assumeTrue("SHUTTLE_EVAL_URL not set", !url.isNullOrBlank())
+        val cases = load(File(root(), "eval/cases.tsv"))
+        val outcomes = cases.map { c ->
+            val raw = complete(url!!, prompt(c))
+            val got = GranitePrompt.toolCalls(raw).mapNotNull(ModelPrompts::sanitize)
+            Outcome(c, matches(c.expected, got), got, raw)
+        }
+        val passed = outcomes.count { it.ok }
+        val share = passed.toDouble() / outcomes.size
+        val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
+        report.parentFile?.mkdirs()
+        report.writeText(markdown(outcomes))
+        println("Model test: $passed of ${outcomes.size} passed. Report: ${report.absolutePath}")
+        val min = System.getenv("SHUTTLE_EVAL_MIN")?.toDoubleOrNull() ?: 0.0
+        assertTrue("Only $passed of ${outcomes.size} passed (minimum ${(min * 100).toInt()}%)", share >= min)
+    }
+
+    private fun root(): File {
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "eval/cases.tsv").exists()) dir = dir.parentFile
+        return dir ?: error("eval/cases.tsv not found")
+    }
+
+    private fun load(file: File): List<Case> {
+        var section = ""
+        return file.readLines().mapNotNull { line ->
+            if (line.startsWith("# ---")) section = line.removePrefix("# ---").trim()
+            if (line.isBlank() || line.startsWith("#")) return@mapNotNull null
+            val cols = line.split('\t')
+            val expected = cols[1].trim().takeIf { it != "-" }?.split(" ; ")?.map(::parseCall)
+            val earlier = cols.getOrNull(2)?.split(" || ")?.map { it.trim() }.orEmpty()
+            Case(section, cols[0].trim(), expected, earlier)
+        }
+    }
+
+    /** "set_alarm hour=6 minute=30" or "reply_message contact=priya message=sounds good". */
+    private fun parseCall(s: String): ToolCall {
+        val name = s.substringBefore(' ')
+        val args = Regex("(\\w+)=(.*?)(?=\\s+\\w+=|$)").findAll(s.substringAfter(' ', "")).associate { it.groupValues[1] to it.groupValues[2].trim() }
+        return ToolCall(name, args)
+    }
+
+    private fun prompt(c: Case): String {
+        val messages = c.earlier.mapIndexed { i, text ->
+            GranitePrompt.Message(if (i % 2 == 0) GranitePrompt.Role.USER else GranitePrompt.Role.ASSISTANT, text)
+        } + GranitePrompt.Message(GranitePrompt.Role.USER, c.request)
+        return GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)))
+    }
+
+    private fun matches(expected: List<ToolCall>?, got: List<ToolCall>): Boolean {
+        if (expected == null) return got.isEmpty()
+        if (expected.size != got.size) return false
+        return expected.zip(got).all { (want, have) ->
+            want.name == have.name && want.args.all { (k, v) ->
+                val actual = have.args[k]?.trim()?.lowercase() ?: return@all false
+                when {
+                    v == "*" -> true
+                    v.all { it.isDigit() } -> actual == v
+                    else -> v.lowercase() in actual
+                }
+            }
+        }
+    }
+
+    private fun complete(url: String, prompt: String): String {
+        val body = buildString {
+            append("{\"prompt\":").append(quote(prompt))
+            append(",\"n_predict\":96,\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
+            append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":7,\"cache_prompt\":true")
+            append(",\"grammar\":").append(quote(ModelPrompts.grammar))
+            append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":1,\"value\":").append(quote(ToolGrammar.TRIGGER)).append("}]}")
+        }
+        val conn = URI(url.trimEnd('/') + "/completion").toURL().openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 300_000
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(body.toByteArray()) }
+        val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().readText()
+        check(conn.responseCode in 200..299) { "Server said ${conn.responseCode}: ${text.take(300)}" }
+        return Json.parse(text).field("content") as? String ?: ""
+    }
+
+    private fun quote(s: String) = buildString {
+        append('"')
+        for (ch in s) when {
+            ch == '"' -> append("\\\"")
+            ch == '\\' -> append("\\\\")
+            ch == '\n' -> append("\\n")
+            ch == '\t' -> append("\\t")
+            ch < ' ' -> append("\\u%04x".format(ch.code))
+            else -> append(ch)
+        }
+        append('"')
+    }
+
+    private fun show(calls: List<ToolCall>?) =
+        if (calls.isNullOrEmpty()) "(answer)" else calls.joinToString(" ; ") { c -> (listOf(c.name) + c.args.map { "${it.key}=${it.value}" }).joinToString(" ") }
+
+    private fun markdown(outcomes: List<Outcome>): String = buildString {
+        val passed = outcomes.count { it.ok }
+        appendLine("# Model test")
+        appendLine()
+        appendLine("**$passed of ${outcomes.size} passed (${passed * 100 / outcomes.size}%).**")
+        appendLine()
+        appendLine("| Section | Passed |")
+        appendLine("| --- | --- |")
+        outcomes.groupBy { it.case.section }.forEach { (section, list) ->
+            appendLine("| $section | ${list.count { it.ok }} / ${list.size} |")
+        }
+        val failed = outcomes.filter { !it.ok }
+        if (failed.isNotEmpty()) {
+            appendLine()
+            appendLine("## Failed")
+            appendLine()
+            appendLine("| Request | Expected | Got | Reply (start) |")
+            appendLine("| --- | --- | --- | --- |")
+            failed.forEach { o ->
+                val reply = GranitePrompt.visibleText(o.raw).replace('\n', ' ').replace("|", "\\|").take(90)
+                val asked = (if (o.case.earlier.isNotEmpty()) "(after \"${o.case.earlier.first()}\") " else "") + o.case.request
+                appendLine("| $asked | ${show(o.case.expected)} | ${show(o.got)} | $reply |")
+            }
+        }
+    }
+}

@@ -29,6 +29,9 @@ import app.shuttle.assistant.engine.ToolResult
  *
  * With phone control on, the ones apps can't change are tapped in Quick Settings
  * instead ([QuickTiles]); these remain the fallback.
+ *
+ * Before any of these runs, [SwitchCheck] reads the current state where Android allows, so
+ * "already off" is answered without opening anything and "toggle" uses the real state.
  */
 internal object Switches {
 

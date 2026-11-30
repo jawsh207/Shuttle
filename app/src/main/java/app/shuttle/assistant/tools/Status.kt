@@ -1,9 +1,11 @@
 package app.shuttle.assistant.tools
 
 import android.app.NotificationManager
+import android.app.UiModeManager
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.location.LocationManager
 import android.media.AudioManager
 import android.net.wifi.WifiManager
@@ -35,8 +37,8 @@ internal object Status {
         return ToolResult.Confirm("$text Turn it $want?", "Turn $want", ToolCall(tool, mapOf("state" to want)))
     }
 
-    /** null when this phone can't tell. */
-    private fun isOn(context: Context, setting: String): Boolean? = when (setting) {
+    /** null when this phone can't tell. Also used to check switches before and after ([SwitchCheck]). */
+    fun isOn(context: Context, setting: String): Boolean? = when (setting) {
         "wifi" -> context.getSystemService(WifiManager::class.java)?.isWifiEnabled
         "bluetooth" -> context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled
         "mobile_data" -> try {
@@ -47,8 +49,13 @@ internal object Status {
         "nfc" -> NfcAdapter.getDefaultAdapter(context)?.isEnabled
         "airplane_mode" -> Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
         "location" -> context.getSystemService(LocationManager::class.java)?.isLocationEnabled
-        "dark_mode" ->
-            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        // The system's setting, not this app's own configuration, which can lag behind a change
+        // made while Shuttle is open.
+        "dark_mode" -> when (context.getSystemService(UiModeManager::class.java)?.nightMode) {
+            UiModeManager.MODE_NIGHT_YES -> true
+            UiModeManager.MODE_NIGHT_NO -> false
+            else -> (Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        }
         "do_not_disturb" ->
             context.getSystemService(NotificationManager::class.java).currentInterruptionFilter !=
                 NotificationManager.INTERRUPTION_FILTER_ALL
@@ -60,7 +67,7 @@ internal object Status {
         else -> null
     }
 
-    private val names = mapOf(
+    val names = mapOf(
         "wifi" to "Wi-Fi", "bluetooth" to "Bluetooth", "mobile_data" to "Mobile data", "nfc" to "NFC",
         "airplane_mode" to "Airplane mode", "location" to "Location", "dark_mode" to "Dark theme",
         "do_not_disturb" to "Do Not Disturb", "flashlight" to "The flashlight", "auto_rotate" to "Auto-rotate",

@@ -1,0 +1,141 @@
+# Requests the on-device model should handle, and the tool call it should make.
+# Columns (tab-separated): request, expected, earlier turns (optional).
+# expected: "-" for a plain answer with no tool; otherwise "tool key=value ...", several calls
+#   separated by " ; ". "key=*" means any value. Values compare without case; free text passes
+#   when it contains the expected words.
+# earlier turns: user and assistant lines alternating, separated by " || ".
+# Calls are compared after ModelPrompts.sanitize, so set_switch is named by its setting.
+#
+# --- Switches, in wordings the quick rules don't cover
+it's way too bright in here, can you make the screen go dark themed	dark_mode state=on
+my eyes hurt, switch the phone over to the light look	dark_mode state=off
+could you kill the torch for me	flashlight state=off
+I need to see under the couch	flashlight state=on
+I'm about to board my flight	airplane_mode state=on
+landed, get me back online	airplane_mode state=off
+stop the phone from spinning the screen around	auto_rotate state=off
+don't let anyone disturb me for a while	do_not_disturb state=on
+I'm done with my meeting, let notifications through again	do_not_disturb state=off
+share my internet with my laptop	hotspot state=on
+I don't want apps knowing where I am	location state=off
+connect to wifi please	wifi state=on
+get off the wifi, it's terrible	wifi state=off
+save my data, stop using cellular	mobile_data state=off
+pair my headphones	bluetooth state=on
+let the phone pick the brightness by itself	auto_brightness state=on
+# --- Follow-ups that depend on earlier turns (the "it" problem)
+turn it back on	dark_mode state=on	turn off dark mode || Dark theme off.
+actually leave it off	flashlight state=off	turn on the flashlight || Flashlight on.
+now turn it off	flashlight state=off	turn on the flashlight || Flashlight on.
+same for bluetooth	bluetooth state=off	turn off wifi || Wi-Fi off.
+and the hotspot too	hotspot state=on	turn on wifi || Wi-Fi on.
+switch it back	dark_mode state=off	turn on dark mode || Dark theme on.
+undo that	do_not_disturb state=off	turn on do not disturb || Do Not Disturb on.
+make it 9 instead	set_alarm hour=9	wake me up at 8 || Alarm set for 8:00 AM.
+# --- Checking settings
+is my wifi actually on right now	status setting=wifi
+am I in dark mode	status setting=dark_mode
+is the ringer silenced	status setting=ringer_mode
+what's switched on at the moment	status setting=all
+is location turned on	status setting=location
+# --- Sound and screen
+make it quieter	volume action=down
+crank the music up	volume action=up
+set the media volume to forty percent	volume action=set percent=40
+put the phone on vibrate only	ringer_mode mode=vibrate
+I'm in a library, silence everything	ringer_mode mode=silent
+make the screen half as bright	brightness level=*
+brightness all the way up	brightness level=*
+skip this song	media action=next
+pause whatever's playing	media action=pause
+go back to the previous track	media action=previous
+# --- Clock
+wake me at half past six	set_alarm hour=6 minute=30
+I need an alarm for quarter to eight	set_alarm hour=7 minute=45
+set an alarm at 5 pm labeled pick up kids	set_alarm hour=17 label=kids
+time my eggs for 7 minutes	set_timer seconds=420
+give me a two minute timer	set_timer seconds=120
+countdown 90 seconds	set_timer seconds=90
+what's the date today	date_time what=date
+what time is it	date_time what=time
+# --- Calls and messages
+ring my mom	call contact=mom
+give Dave a call	call contact=dave
+dial 555 0100	call contact=*
+let Sarah know I'm running ten minutes late	send_sms contact=sarah message=late
+text Alex happy birthday	send_sms contact=alex message=birthday
+tell John I'll be home soon by text	send_sms contact=john message=home
+email my boss that I'm sick today	send_email contact=boss message=sick
+reply to Priya saying sounds good	reply_message contact=priya message=sounds good
+what did Jordan say	read_notifications from=jordan
+any new notifications	read_notifications
+who called me	call_log
+did I miss any calls	call_log filter=missed
+what's Emma's phone number	contact_info contact=emma field=phone
+when is Tom's birthday	contact_info contact=tom field=birthday
+# --- Apps, places, camera
+open spotify	open_app name=spotify
+launch the calculator	open_app name=calculator
+take me to the nearest gas station	navigate destination=gas station
+directions to 221 Baker Street	navigate destination=baker street
+how do I get to the airport	navigate destination=airport
+take a selfie	camera mode=selfie
+record a video	camera mode=video
+grab a screenshot	phone_action action=screenshot
+lock my phone	phone_action action=lock
+go to the home screen	phone_action action=home
+show my recent apps	phone_action action=recents
+open the battery settings	open_settings page=*
+open settings for whatsapp	open_settings app=whatsapp
+# --- Music
+play some jazz	play_music query=jazz
+put on Taylor Swift	play_music query=taylor swift
+play the album Abbey Road	play_music query=abbey road
+# --- Reminders, calendar, notes
+remind me to take out the trash tonight	set_reminder text=trash when=*
+remind me in 20 minutes to check the oven	set_reminder text=oven when=*
+don't let me forget to call the dentist tomorrow	set_reminder text=dentist when=*
+what reminders do I have	reminders action=list
+cancel my reminder about the oven	reminders action=cancel which=oven
+what's on my calendar tomorrow	calendar_events day=tomorrow
+do I have anything today	calendar_events day=today
+schedule lunch with Ana on Friday at noon	add_event title=lunch when=*
+make a note that the wifi password is hunter2	add_note text=hunter2
+jot down buy milk and eggs	add_note text=milk
+# --- Weather and battery
+will I need an umbrella tomorrow	weather day=tomorrow
+how cold is it outside	weather
+what's the weather in Chicago this weekend	weather place=chicago
+how much battery do I have left	battery_status
+# --- Quick Settings tiles by name
+turn on battery saver	quick_setting name=battery saver state=on
+switch off night light	quick_setting name=night light state=off
+# --- Current things: should search, not guess
+who won the super bowl this year	web_search query=*
+what's the price of bitcoin right now	web_search query=*
+latest news about the stock market	web_search query=*
+when does the new iphone come out	web_search query=*
+is the library open on sunday	web_search query=*
+what movies are playing this weekend	web_search query=*
+who is the current prime minister of canada	web_search query=*
+# --- Plain answers: no tool
+what's the capital of australia	-
+explain how photosynthesis works	-
+how many cups are in a gallon	-
+write a short poem about autumn	-
+what's 15 percent of 80	-
+give me a recipe for pancakes	-
+what does ubiquitous mean	-
+tell me a joke	-
+how do I tie a tie	-
+translate good morning into spanish	-
+why is the sky blue	-
+what's a good name for a golden retriever	-
+summarize the plot of romeo and juliet	-
+convert 10 kilometers to miles	-
+how long should I boil an egg	-
+what's the difference between a virus and bacteria	-
+help me write a thank you note to my neighbor	-
+who painted the mona lisa	-
+how far is the moon	-
+what year did world war two end	-

@@ -54,7 +54,7 @@ object ModelPrompts {
     )
 
     /** Short, model-facing tool descriptions. Names other than the two below are real tools. */
-    private val specs: List<ToolSpec> = buildList {
+    val specs: List<ToolSpec> = buildList {
         add(
             ToolSpec(
                 "set_switch", "Turn a phone setting on or off.",
@@ -95,6 +95,9 @@ object ModelPrompts {
     }
 
     val tools: List<String> = specs.map(ToolSchemas::toolJson)
+
+    /** Holds the model to these same tools once it starts a call. */
+    val grammar: String by lazy { ToolGrammar.of(specs) }
 
     fun system(): String =
         "You are Shuttle, a helpful general assistant running on the user's Android phone. " +

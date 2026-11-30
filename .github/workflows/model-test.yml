@@ -1,0 +1,116 @@
+name: Model test
+
+# Scores the on-device model on eval/cases.tsv with the app's own prompt, tools and grammar
+# (app/src/test/.../llm/ModelEvalTest.kt). It runs the real model on the runner's CPU through
+# llama.cpp's server, built from the same pinned llama.cpp the app uses, so it takes a while
+# and runs only when something the model sees changes, or by hand from Actions.
+# The report is on the run's summary page and attached as "model-test".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - eval/**
+      - app/src/main/java/app/shuttle/assistant/llm/**
+      - app/src/main/java/app/shuttle/assistant/engine/ToolSchemas.kt
+      - app/src/main/java/app/shuttle/assistant/engine/Tools.kt
+      - app/src/test/java/app/shuttle/assistant/llm/ModelEvalTest.kt
+      - models/manifest.json
+      - .github/workflows/model-test.yml
+  workflow_dispatch:
+    inputs:
+      minimum:
+        description: Fail below this share of passing cases (0 to 1)
+        required: false
+        default: "0"
+
+concurrency:
+  group: model-test
+  cancel-in-progress: true
+
+jobs:
+  model-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch llama.cpp
+        run: git submodule update --init --depth 1
+
+      - name: Read the model's address
+        id: model
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          m = json.load(open("models/manifest.json"))["model"]
+          print(f"url={m['url']}")
+          print(f"sha={m['sha256']}")
+          PY
+
+      # The model is about 2 GB: keep it between runs.
+      - uses: actions/cache@v4
+        with:
+          path: model.gguf
+          key: model-${{ steps.model.outputs.sha }}
+
+      - name: Download the model
+        env:
+          URL: ${{ steps.model.outputs.url }}
+          SHA: ${{ steps.model.outputs.sha }}
+        run: |
+          if [ ! -f model.gguf ] || ! echo "$SHA  model.gguf" | sha256sum -c --quiet; then
+            curl -fL --retry 3 -o model.gguf "$URL"
+            echo "$SHA  model.gguf" | sha256sum -c
+          fi
+
+      - uses: actions/cache@v4
+        with:
+          path: llama-build
+          key: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-
+
+      - name: Build llama.cpp's server
+        run: |
+          cmake -S app/src/main/cpp/llama.cpp -B llama-build -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF
+          cmake --build llama-build --target llama-server -j "$(nproc)"
+
+      - name: Start the model
+        run: |
+          # The same context size as the app (llm/LocalModel.kt). One slot, so the shared
+          # instructions are read once and reused for every case.
+          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --port 8080 -t "$(nproc)" > server.log 2>&1 &
+          for i in $(seq 1 120); do
+            curl -sf localhost:8080/health && exit 0
+            sleep 2
+          done
+          cat server.log; exit 1
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Run the test set
+        env:
+          SHUTTLE_EVAL_URL: http://localhost:8080
+          SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
+          SHUTTLE_EVAL_MIN: ${{ inputs.minimum || '0' }}
+        run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
+
+      - name: Report
+        if: always()
+        run: |
+          [ -f model-test.md ] && cat model-test.md >> "$GITHUB_STEP_SUMMARY" || tail -50 server.log >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-test
+          path: |
+            model-test.md
+            server.log
+          if-no-files-found: ignore

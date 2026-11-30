@@ -24,9 +24,10 @@ object LlamaEngine {
     /**
      * Streams a reply to [prompt]; with [maxTokens] 0 it only reads the prompt (warm-up).
      * Returns 0 when finished, -4 when stopped by [nativeCancel]; -1 if the prompt couldn't be
-     * tokenized, -2 if it doesn't fit the context, -3 if the model failed.
+     * tokenized, -2 if it doesn't fit the context, -3 if the model failed. A non-empty [grammar]
+     * (GBNF, see [ToolGrammar]) applies from the first `<tool_call>` the model writes.
      */
-    external fun nativeGenerate(handle: Long, prompt: String, maxTokens: Int, temperature: Float, sink: PieceSink): Int
+    external fun nativeGenerate(handle: Long, prompt: String, maxTokens: Int, temperature: Float, grammar: String, sink: PieceSink): Int
 
     /** Saves what the model has read so far to [path]; false if nothing was saved. */
     external fun nativeSaveState(handle: Long, path: String): Boolean

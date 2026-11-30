@@ -51,6 +51,9 @@ object DeviceTools {
      */
     val async: Map<String, AsyncRunner> = mapOf("weather" to WeatherTool::run)
 
+    /** Switches Shuttle changes itself, synchronously, so reading them straight back is fair. */
+    private val WRITTEN = setOf("auto_rotate", "auto_brightness")
+
     fun asyncStatus(call: ToolCall): String = when (call.name) {
         "weather" -> "Checking the weather…"
         else -> "Working on it…"
@@ -80,7 +83,13 @@ object DeviceTools {
     fun run(context: Context, call: ToolCall): ToolResult {
         val runner = runners[call.name] ?: return ToolResult.Failed("I don't know how to do that yet.")
         return try {
-            runner(context, call)
+            // A switch that's already where it was asked to be is answered without touching it.
+            val (already, checked) = SwitchCheck.before(context, call)
+            if (already != null) return already
+            val result = runner(context, checked)
+            // Settings Shuttle writes itself are read back; panels and settings pages change
+            // nothing yet, so there's nothing to check.
+            if (checked.name in WRITTEN) SwitchCheck.after(context, checked, result) else result
         } catch (e: SecurityException) {
             ToolResult.Failed("Android blocked that: ${e.message ?: "permission denied"}.")
         }

@@ -134,7 +134,7 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jst
 // -1 tokenizing failed, -2 prompt too long for the context, -3 model failure.
 JNIEXPORT jint JNICALL
 Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint max_tokens, jfloat temperature, jobject callback) {
+        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint max_tokens, jfloat temperature, jstring jgrammar, jobject callback) {
     auto * e = reinterpret_cast<Engine *>(handle);
     if (!e) return -3;
     e->abort = false;
@@ -172,6 +172,16 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
     e->cached = tokens;
 
     llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    // The tool grammar comes first, so every other sampler only ever sees tokens it allows.
+    // It's lazy: nothing is constrained until the model writes "<tool_call>", so ordinary
+    // answers are untouched. A grammar that fails to parse is skipped rather than fatal.
+    const char * cgrammar = jgrammar ? env->GetStringUTFChars(jgrammar, nullptr) : nullptr;
+    if (cgrammar && cgrammar[0] != '\0' && max_tokens > 0) {
+        const char * triggers[] = { "<tool_call>" };
+        llama_sampler * g = llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", triggers, 1, nullptr, 0);
+        if (g) llama_sampler_chain_add(smpl, g);
+    }
+    if (cgrammar) env->ReleaseStringUTFChars(jgrammar, cgrammar);
     if (temperature <= 0.0f) {
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
