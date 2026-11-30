@@ -82,9 +82,9 @@ jobs:
         run: |
           # The same context size as the app (llm/LocalModel.kt). One slot, so the shared
           # instructions are read once and reused for every case.
-          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --port 8080 -t "$(nproc)" > server.log 2>&1 &
+          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
           for i in $(seq 1 120); do
-            curl -sf localhost:8080/health && exit 0
+            curl -sf 127.0.0.1:18080/health && exit 0
             sleep 2
           done
           cat server.log; exit 1
@@ -98,7 +98,7 @@ jobs:
 
       - name: Run the test set
         env:
-          SHUTTLE_EVAL_URL: http://localhost:8080
+          SHUTTLE_EVAL_URL: http://127.0.0.1:18080
           SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
           SHUTTLE_EVAL_MIN: ${{ inputs.minimum || '0' }}
         run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
@@ -110,7 +110,7 @@ jobs:
       - name: Report
         if: always()
         run: |
-          if [ -f model-test.md ]; then cat model-test.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f model-test.md ]; then cat model-test.md; cat model-test.md >> "$GITHUB_STEP_SUMMARY"
           elif [ -f server.log ]; then tail -50 server.log >> "$GITHUB_STEP_SUMMARY"; fi
 
       - uses: actions/upload-artifact@v4
