@@ -70,10 +70,12 @@ jobs:
           key: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-${{ github.sha }}
           restore-keys: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-
 
+      # Without its web page: only the API is used, and fetching the page's files fails here.
       - name: Build llama.cpp's server
         run: |
           cmake -S app/src/main/cpp/llama.cpp -B llama-build -DCMAKE_BUILD_TYPE=Release \
-            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_USE_PREBUILT_UI=OFF
           cmake --build llama-build --target llama-server -j "$(nproc)"
 
       - name: Start the model
@@ -104,7 +106,8 @@ jobs:
       - name: Report
         if: always()
         run: |
-          [ -f model-test.md ] && cat model-test.md >> "$GITHUB_STEP_SUMMARY" || tail -50 server.log >> "$GITHUB_STEP_SUMMARY"
+          if [ -f model-test.md ]; then cat model-test.md >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f server.log ]; then tail -50 server.log >> "$GITHUB_STEP_SUMMARY"; fi
 
       - uses: actions/upload-artifact@v4
         if: always()
