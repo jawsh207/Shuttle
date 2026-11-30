@@ -202,7 +202,8 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   recipes, advice), starting with the answer and matching its length to the question, light
   Markdown for lists and key terms, calling a phone tool straight away (without asking first or
   describing it) when asked to do something on the phone or about the phone's own information,
-  treating "turn it back on"-style follow-ups as another call, searching the web for anything current, and never naming a knowledge cutoff year
+  treating "turn it back on"-style follow-ups as another call, acting on situations as well
+  as commands (with a few examples, such as "can't find my keys under the bed" → flashlight on), searching the web for anything current, and never naming a knowledge cutoff year
   (it can't know it). It's told to treat the user as an adult and answer sensitive subjects (health, drugs, law, security, mature themes) frankly and specifically, without lecturing, and to decline only requests that would seriously help someone hurt people. Earlier turns of the chat go along as context: a window of up to roughly
   3,000 tokens whose start stays put; when it outgrows that, the oldest turns are dropped until
   it's down to half. Dropping one turn per question would change the start of every prompt and

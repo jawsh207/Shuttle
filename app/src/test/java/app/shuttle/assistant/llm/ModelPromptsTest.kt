@@ -32,9 +32,9 @@ class ModelPromptsTest {
         // Read once per model and then saved, but the first read happens on the phone's CPU,
         // so growth should be a choice: raise this deliberately, not by accident.
         val size = ModelPrompts.prefix().length
-        // About 3.5K tokens: read once per model and saved, but it shares the 12K context with
-        // the chat, shared text and the reply.
-        assertTrue("prefix is $size chars", size < 13500)
+        // About 3.6K tokens: read once per model and saved, but it shares the 12K context with
+        // the chat, shared text and the reply. Raised from 13,500 for the situation examples.
+        assertTrue("prefix is $size chars", size < 14000)
     }
 
     @Test fun promptStartIsStableAndDatedOnly() {
