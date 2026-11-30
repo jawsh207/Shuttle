@@ -23,6 +23,14 @@ on:
         description: Fail below this share of passing cases (0 to 1)
         required: false
         default: "0"
+      think:
+        description: Let the model think before answering (off, on, low or auto)
+        required: false
+        default: "off"
+      limit:
+        description: Only the first N cases (0 for all)
+        required: false
+        default: "0"
 
 concurrency:
   group: model-test
@@ -89,6 +97,10 @@ jobs:
           done
           cat server.log; exit 1
 
+      # The model's own chat template, from its file, for checking the prompt format.
+      - name: Chat template
+        run: curl -s 127.0.0.1:18080/props | python3 -c "import json,sys; print(json.load(sys.stdin).get('chat_template',''))"
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -101,6 +113,8 @@ jobs:
           SHUTTLE_EVAL_URL: http://127.0.0.1:18080
           SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
           SHUTTLE_EVAL_MIN: ${{ inputs.minimum || '0' }}
+          SHUTTLE_EVAL_THINK: ${{ inputs.think || 'off' }}
+          SHUTTLE_EVAL_LIMIT: ${{ inputs.limit || '0' }}
         run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
 
       - name: Server log

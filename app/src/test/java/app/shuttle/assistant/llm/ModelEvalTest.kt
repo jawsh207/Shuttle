@@ -33,7 +33,8 @@ class ModelEvalTest {
     fun model() {
         val url = System.getenv("SHUTTLE_EVAL_URL")
         assumeTrue("SHUTTLE_EVAL_URL not set", !url.isNullOrBlank())
-        val cases = load(File(root(), "eval/cases.tsv"))
+        val limit = System.getenv("SHUTTLE_EVAL_LIMIT")?.toIntOrNull() ?: 0
+        val cases = load(File(root(), "eval/cases.tsv")).let { if (limit > 0) it.take(limit) else it }
         val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
         report.parentFile?.mkdirs()
         val outcomes = cases.map { c ->
