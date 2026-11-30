@@ -547,4 +547,19 @@ class CommandParserTest {
         check("I'm in the mood for pizza", null)
         check("share a photo", null)
     }
+
+    @Test fun looseRemindersAndTimers() {
+        assertEquals("set_reminder", CommandParser.parse("ping me about the dentist tomorrow")?.name)
+        assertEquals("set_reminder", CommandParser.parse("give me a heads up to stretch at 3")?.name)
+        val rent = CommandParser.parse("add renew passport to my reminders for the 15th")
+        assertEquals("set_reminder", rent?.name)
+        assertEquals("on the 15th", rent?.args?.get("when"))
+        check("let me know in 10 minutes", call("set_timer", "seconds" to "600"))
+        val leave = CommandParser.parseAll("I have to call mom at 6, remind me")
+        assertEquals("set_reminder", leave.single().name)
+        assertEquals("call mom", leave.single().args["text"])
+        check("set a timer, 4 minutes, for the eggs", call("set_timer", "seconds" to "240", "label" to "eggs"))
+        assertEquals("set_timer", CommandParser.parseAll("set a timer, 4 minutes, for the eggs").single().name)
+        assertEquals("alarms", CommandParser.parse("what's my next alarm")?.name)
+    }
 }

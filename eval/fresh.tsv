@@ -26,12 +26,12 @@ same thing for location	location state=off	turn off bluetooth || Bluetooth off.
 flip it back	wifi state=on	turn off wifi || Wi-Fi off.
 push it to 7:30	set_alarm hour=7 minute=30	set an alarm for 7 || Alarm set for 7:00 AM.
 # --- Clock and reminders
+wake me up at quarter past five	set_alarm hour=5 minute=15
+set something to go off in 45 minutes	set_timer seconds=2700
+make sure I remember the dentist on thursday	set_reminder text=dentist when=*
+how much longer on the timer	timers
+cancel tomorrow's alarm	alarms action=cancel
 get me up at 6 tomorrow	set_alarm hour=6
-I need to leave in 25 minutes, let me know	set_timer seconds=1500 | set_reminder when=*
-set a timer, 10 minutes, for the pasta	set_timer seconds=600
-nudge me about the laundry at 4	set_reminder text=laundry when=*
-add pay rent to my reminders for the 1st	set_reminder text=rent when=*
-what's my next alarm	alarms
 # --- People
 phone my sister	call contact=sister
 get grandma on the phone	call contact=grandma

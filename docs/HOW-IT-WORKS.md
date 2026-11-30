@@ -73,6 +73,10 @@ settings, where Android keeps the "Voice input" choice.
    my flight" (airplane mode), "share my internet with my laptop" (hotspot), "stop the screen
    spinning" (auto-rotate), "I'm in a library" (silent), "time my eggs for 7 minutes". Most
    of these came from the model test, where the model gave advice instead of acting.
+   Reminders take looser wording too: "nudge/ping/poke me about…", "give me a heads up…",
+   "let me know in 10 minutes", "add pay rent to my reminders for the 1st", and "I need to
+   leave in 25 minutes, let me know" (a reminder of the first part, at its time). A comma
+   inside one request ("set a timer, 10 minutes, for the pasta") is read as one request.
    Numbers said as words, clock times and durations are handled by `engine/Quantities.kt`
    ("seven thirty pm", "quarter to seven", "an hour and a half", "a couple of minutes"). An
    alarm without am/pm ("wake me at 6") goes to whichever 6 o'clock comes next.

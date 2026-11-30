@@ -62,6 +62,12 @@ countdown 90 seconds	set_timer seconds=90
 start a 3 minute countdown for the tea	set_timer seconds=180
 what's the date today	date_time what=date
 what time is it	date_time what=time
+# Moved from fresh.tsv once rules were written for them:
+I need to leave in 25 minutes, let me know	set_timer seconds=1500 | set_reminder when=*
+set a timer, 10 minutes, for the pasta	set_timer seconds=600
+nudge me about the laundry at 4	set_reminder text=laundry when=*
+add pay rent to my reminders for the 1st	set_reminder text=rent when=*
+what's my next alarm	alarms
 # --- Calls and messages
 ring my mom	call contact=mom
 give Dave a call	call contact=dave

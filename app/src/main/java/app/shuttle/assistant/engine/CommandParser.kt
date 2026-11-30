@@ -65,8 +65,15 @@ object CommandParser {
      * part isn't understood, nothing is returned, rather than doing only half of what was said.
      */
     fun parseAll(input: String): List<ToolCall> {
-        parse(input)?.let { return listOf(it) }
         val parts = normalize(input).split(joiners).map { it.trim() }.filter { it.isNotEmpty() }
+        // "I need to leave in 25 minutes, let me know": a reminder of the first part, at its
+        // time. Checked first, or "call mom at 6, remind me" would call "mom at 6, remind me".
+        if (parts.size == 2 && askToBeTold.matches(parts[1])) {
+            Regex("^(?:i\\s+(?:need|have|want)\\s+to|i've\\s+got\\s+to|i\\s+gotta|i\\s+must)?\\s*(.+?)\\s+((?:in|at|by)\\s+.+)$", IC).matchEntire(parts[0])?.let { m ->
+                reminder(m.groupValues[1], m.groupValues[2])?.let { return listOf(it) }
+            }
+        }
+        parse(input)?.let { return listOf(it) }
         if (parts.size < 2 || parts.size > 4) return emptyList()
         // "It's way too bright in here, make the screen dark": a remark, then the request.
         if (parts.size == 2 && remark.containsMatchIn(parts[0]) && parse(parts[0]) == null) {
@@ -74,11 +81,15 @@ object CommandParser {
         }
         val calls = mutableListOf<ToolCall>()
         for (part in parts) {
-            val call = parse(part) ?: calls.lastOrNull()?.let { borrowVerb(it, part) } ?: return emptyList()
+            // A comma inside one request ("set a timer, 10 minutes, for the pasta"): read it whole.
+            val call = parse(part) ?: calls.lastOrNull()?.let { borrowVerb(it, part) }
+                ?: return listOfNotNull(parse(parts.joinToString(" ")))
             calls += call
         }
         return calls
     }
+
+    private val askToBeTold = Regex("(?:please\\s+)?(?:let\\s+me\\s+know|remind\\s+me|tell\\s+me|ping\\s+me|alert\\s+me|give\\s+me\\s+a\\s+heads\\s+up)", IC)
 
     private val remark = Regex("^(?:it's|its|it\\s+is|i'm|im|i\\s+am|my|this|that's|ugh|wow|man|ok|okay|alright|thanks|so)\\b", IC)
 
@@ -98,7 +109,7 @@ object CommandParser {
             "can you please|could you please|would you please|will you please|please could you|" +
             "can you|could you|would you|will you|would you mind|do you mind|can i get you to|" +
             "i want you to|i'd like you to|i need you to|i wanna|i want to|i'd like to|i would like to|" +
-            "i need to|i have to|i gotta|let's|lets|let me|go ahead and|try to|help me)[,\\s]+",
+            "i need to|i have to|i gotta|let's|lets|let me(?!\\s+know)|go ahead and|try to|help me)[,\\s]+",
         IC,
     )
     private val trailingFillers = Regex(
@@ -451,7 +462,7 @@ object CommandParser {
     private fun assistantRules(): List<Rule> = buildList {
         // Alarms, timers and reminders: checking and cancelling (setting is further down).
         val my = "(?:my\\s+|the\\s+)?"
-        add(Rule("(?:what|which)\\s+alarms?\\s+(?:do\\s+i\\s+have|are\\s+(?:set|on))(?:\\s+set)?|(?:when|what\\s+time)\\s+is\\s+my\\s+(?:next\\s+)?alarm(?:\\s+set\\s+for)?|(?:is|are)\\s+(?:there\\s+)?(?:an?\\s+|any\\s+)?alarms?\\s+(?:set|on)|(?:my\\s+)?next\\s+alarm|do\\s+i\\s+have\\s+(?:an?\\s+|any\\s+)?alarms?(?:\\s+set)?(?:\\s+(?:for\\s+)?(?:tomorrow|tonight))?") { alarmsCall("next") })
+        add(Rule("(?:what|which)\\s+alarms?\\s+(?:do\\s+i\\s+have|are\\s+(?:set|on))(?:\\s+set)?|(?:when|what\\s+time)\\s+is\\s+my\\s+(?:next\\s+)?alarm(?:\\s+set\\s+for)?|(?:is|are)\\s+(?:there\\s+)?(?:an?\\s+|any\\s+)?alarms?\\s+(?:set|on)|(?:(?:what's|whats|what\\s+is)\\s+)?(?:my\\s+)?next\\s+alarm|do\\s+i\\s+have\\s+(?:an?\\s+|any\\s+)?alarms?(?:\\s+set)?(?:\\s+(?:for\\s+)?(?:tomorrow|tonight))?") { alarmsCall("next") })
         add(Rule("(?:show|open|list|see)\\s+(?:me\\s+)?$my(?:all\\s+)?alarms|(?:my|all)\\s+alarms") { alarmsCall("show") })
         add(Rule("(?:cancel|delete|remove|turn\\s+off|disable|dismiss|stop|skip|clear)\\s+$my(?:next\\s+)?(?:(.+?)\\s+)?alarm(?:\\s+(?:for|at)\\s+(.+))?") { m ->
             val time = m.groupValues[1].ifBlank { m.groupValues[2] }
@@ -482,13 +493,18 @@ object CommandParser {
         })
 
         // Reminders (before timers: "remind me in 5 minutes to stretch" has a message).
-        val remind = "(?:remind|ping|tell)\\s+me"
+        val remind = "(?:(?:remind|ping|tell|nudge|poke|prompt|bug|alert|notify)\\s+me|give\\s+me\\s+a\\s+(?:heads\\s+up|nudge|shout|reminder)|let\\s+me\\s+know)"
         add(Rule("$remind\\s+(?:to\\s+|about\\s+|that\\s+)(.+?)\\s+($WHEN)", verbatim = true) { reminder(it.groupValues[1], it.groupValues[2]) })
         // When first: the shortest opening that's really a time ("tomorrow", "at 6", "in an hour").
         add(Rule("$remind\\s+(.+?)\\s+(?:to|about|that)\\s+(.+)", verbatim = true) { reminder(it.groupValues[2], it.groupValues[1]) })
         add(Rule("(?:set|create|make|add)\\s+(?:a\\s+)?reminder\\s+(?:to\\s+|for\\s+|about\\s+|that\\s+)?(.+?)\\s+($WHEN)", verbatim = true) { reminder(it.groupValues[1], it.groupValues[2]) })
         add(Rule("(?:set|create|make|add)\\s+(?:a\\s+)?reminder\\s+(?:for\\s+)?(.+?)\\s+(?:to|about|that|saying)\\s+(.+)", verbatim = true) { reminder(it.groupValues[2], it.groupValues[1]) })
         add(Rule("reminder\\s*:?\\s+(.+?)\\s+($WHEN)", verbatim = true) { reminder(it.groupValues[1], it.groupValues[2]) })
+        // "add pay rent to my reminders for the 1st": "for" a day means on it.
+        add(Rule("(?:add|put)\\s+(.+?)\\s+(?:to|on)\\s+(?:my\\s+|the\\s+)?reminders?(?:\\s+list)?\\s+(?:for\\s+)?($WHEN|the\\s+\\d+(?:st|nd|rd|th)?.*)", verbatim = true) { m ->
+            val w = m.groupValues[2].trim()
+            reminder(m.groupValues[1], if (w.startsWith("the ", ignoreCase = true)) "on $w" else w)
+        })
 
         // Calendar: adding (before notes, so "add X to my calendar" isn't a note).
         val cal = "(?:my\\s+|the\\s+)?(?:calendar|schedule|agenda)"
@@ -712,7 +728,9 @@ object CommandParser {
         add(Rule("(?:play|listen\\s+to)\\s+(?:some\\s+)?(.+?)$onApp", verbatim = true) { music(it.groupValues[1], "any", "", it.groupValues[2]) })
 
         // Timers before alarms: "wake me up in 20 minutes" is a countdown.
-        add(Rule("(?:set|start|create|make|add|put|run)\\s+(?:an?\\s+|the\\s+|my\\s+)?(?:timer|countdown|count down)\\s+(?:for\\s+|of\\s+|to\\s+)?(.+)") { timer(it.groupValues[1]) })
+        add(Rule("(?:set|start|create|make|add|put|run)\\s+(?:an?\\s+|the\\s+|my\\s+)?(?:timer|countdown|count down)\\s+(?:for\\s+|of\\s+|to\\s+)?(.+?)(?:\\s+for\\s+(?:the\\s+|my\\s+)?([^\\d].*))?") { m ->
+            timer(m.groupValues[1])?.let { t -> m.groupValues[2].trim().takeIf { it.isNotEmpty() }?.let { ToolCall(t.name, t.args + ("label" to it)) } ?: t }
+        })
         add(Rule("(?:timer|countdown)\\s+(?:for\\s+|of\\s+)?(.+)") { timer(it.groupValues[1]) })
         add(Rule("count\\s*down\\s+(?:from\\s+|for\\s+)?(.+)") { timer(it.groupValues[1]) })
         // "a 3 minute countdown for the tea": what it's for becomes the timer's label.
@@ -720,7 +738,7 @@ object CommandParser {
             timer(m.groupValues[1])?.let { t -> m.groupValues[2].trim().takeIf { it.isNotEmpty() }?.let { ToolCall(t.name, t.args + ("label" to it)) } ?: t }
         })
         add(Rule("time\\s+(.+)") { timer(it.groupValues[1]) })
-        add(Rule("(?:remind|ping|alert|buzz|tell|wake)\\s+me(?:\\s+up)?\\s+in\\s+(.+)") { timer(it.groupValues[1]) })
+        add(Rule("(?:(?:remind|ping|alert|buzz|tell|wake|nudge|poke|notify)\\s+me(?:\\s+up)?|let\\s+me\\s+know|give\\s+me\\s+a\\s+(?:heads\\s+up|shout|nudge))\\s+in\\s+(.+)") { timer(it.groupValues[1]) })
 
         // Alarms
         add(Rule("(?:set|create|make|add|put|schedule)\\s+(?:an?\\s+|my\\s+|the\\s+)?alarm\\s+(?:for|at|to|on)\\s+(.+)") { alarm(it.groupValues[1]) })
