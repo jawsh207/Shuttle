@@ -124,6 +124,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Keeps an answer going after the app is closed (llm/AnswerService.kt). -->
+        <service
+            android:name=".llm.AnswerService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
         <!-- Optional notification access: reading notifications and replying to messages
              (tools/MessagesService.kt). Off until the user turns it on. -->
         <service

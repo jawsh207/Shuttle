@@ -22,6 +22,7 @@ import app.shuttle.assistant.engine.SmallTalk
 import app.shuttle.assistant.engine.Source
 import app.shuttle.assistant.engine.ToolCall
 import app.shuttle.assistant.engine.ToolResult
+import app.shuttle.assistant.llm.AnswerService
 import app.shuttle.assistant.llm.GranitePrompt
 import app.shuttle.assistant.llm.LocalModel
 import app.shuttle.assistant.llm.ModelManager
@@ -85,8 +86,29 @@ class AssistantViewModel : ViewModel() {
     )
 
     /** True while the model is writing; new requests wait (or the user stops it). */
-    var thinking: Boolean by mutableStateOf(false)
-        private set
+    /**
+     * Whether the model is writing an answer (in this chat or one the user has left). While it
+     * is, a small foreground notification ([AnswerService]) keeps Shuttle running, so the answer
+     * finishes and is saved even if the app is closed.
+     */
+    var thinking: Boolean
+        get() = thinkingState
+        private set(value) {
+            if (value == thinkingState) return
+            thinkingState = value
+            appContext?.let { if (value) AnswerService.start(it) else AnswerService.stop(it) }
+        }
+    private var thinkingState by mutableStateOf(false)
+
+    /** Thinking in the chat on screen (the Stop button); an answer for a chat left behind doesn't count. */
+    val thinkingHere: Boolean get() = thinking && parked == null
+
+    /**
+     * A chat the user left while its answer was still being written. The answer carries on
+     * into it, and it's saved when the answer is done; opening it again shows it as it is.
+     */
+    private class Parked(val chatId: String?, val created: Long, val list: MutableList<Exchange>)
+    private var parked: Parked? by mutableStateOf(null)
 
     val exchanges = mutableStateListOf<Exchange>()
     private var nextId = 0
@@ -116,13 +138,30 @@ class AssistantViewModel : ViewModel() {
     var chatId: String? by mutableStateOf(null)
         private set
 
-    fun attach(store: ChatStore, shouldSave: () -> Boolean) {
+    private var appContext: Context? = null
+
+    fun attach(context: Context, store: ChatStore, shouldSave: () -> Boolean) {
+        appContext = context.applicationContext
         this.store = store
         this.shouldSave = shouldSave
     }
 
+    /** Before leaving the chat on screen: if its answer is still coming, keep it going aside. */
+    private fun leave() {
+        if (thinking && parked == null) {
+            ensureChatId()
+            parked = Parked(chatId, created, exchanges.toMutableList())
+            // Saved now (without the unfinished answer) so it's in the chat list to come back to.
+            chatId?.let { save(it, created, exchanges) }
+        }
+    }
+
+    /** Set when the app was closed mid-answer, so reopening it shows that chat, not a new one. */
+    var keepOnReturn = false
+
     /** Leaves the current chat (already saved) and starts an empty one. */
     fun newChat() {
+        leave()
         exchanges.clear()
         historyFrom = 0
         chatId = null
@@ -131,6 +170,17 @@ class AssistantViewModel : ViewModel() {
 
     /** Shows a saved chat; anything said next is added to it. */
     fun open(chat: ChatStore.Chat) {
+        // Back to the chat whose answer is still being written: show it as it is now.
+        parked?.takeIf { it.chatId != null && it.chatId == chat.id }?.let { p ->
+            exchanges.clear()
+            exchanges.addAll(p.list)
+            historyFrom = 0
+            chatId = p.chatId
+            created = p.created
+            parked = null
+            return
+        }
+        leave()
         exchanges.clear()
         historyFrom = 0
         chat.lines.forEach {
@@ -147,14 +197,37 @@ class AssistantViewModel : ViewModel() {
     }
 
     private fun persist() {
-        val s = store ?: return
-        if (!shouldSave() || exchanges.isEmpty()) return
+        // A chat left mid-answer is saved once its answer is done.
+        parked?.let { p ->
+            if (!thinking && p.list.none { it.thinking }) {
+                parked = null
+                if (p.chatId != null) save(p.chatId, p.created, p.list)
+            }
+        }
+        if (exchanges.isEmpty()) return
         val now = System.currentTimeMillis()
+        if (store == null || !shouldSave()) return
         val id = chatId ?: "chat-$now".also { chatId = it; created = now }
-        val lines = exchanges.map {
+        save(id, created, exchanges)
+    }
+
+    private fun save(id: String, created: Long, list: List<Exchange>) {
+        val s = store ?: return
+        if (!shouldSave() || list.isEmpty()) return
+        val lines = list.filter { !it.thinking }.map {
             ChatStore.Line(it.asked, if (it.fromModel) ChatStore.Kind.MODEL else kindOf(it.result), it.result.text)
         }
-        runCatching { s.save(ChatStore.Chat(id, ChatStore.titleFor(lines), created, now, lines)) }
+        if (lines.isEmpty()) return
+        runCatching { s.save(ChatStore.Chat(id, ChatStore.titleFor(lines), created, System.currentTimeMillis(), lines)) }
+    }
+
+    /** Gives the chat on screen its id now, so an answer that finishes after it's left still knows where it goes. */
+    private fun ensureChatId() {
+        if (chatId == null && store != null && shouldSave()) {
+            val now = System.currentTimeMillis()
+            chatId = "chat-$now"
+            created = now
+        }
     }
 
     private fun kindOf(result: ToolResult) = when (result) {
@@ -176,7 +249,9 @@ class AssistantViewModel : ViewModel() {
      */
     fun submit(context: Context, text: String, after: (Boolean) -> Unit = {}) {
         val asked = text.trim()
-        if (asked.isEmpty() || thinking) return after(false)
+        // Still answering in this chat: wait. (An answer for a chat left behind doesn't block
+        // commands here; a question for the model waits for it, below.)
+        if (asked.isEmpty() || thinkingHere) return after(false)
         // Something shared into Shuttle is waiting: this is the question about it.
         if (shared != null) return askShared(context, asked, after)
         // A routine's phrase runs its commands.
@@ -306,6 +381,14 @@ class AssistantViewModel : ViewModel() {
             persist()
             return after(false)
         }
+        // Still writing an answer for a chat the user left: one answer at a time.
+        if (thinking) {
+            shared = item
+            exchanges += Exchange(nextId++, shown, ToolResult.Failed("I'm still finishing an answer in another chat. Ask again in a moment."))
+            persist()
+            return after(false)
+        }
+        ensureChatId()
         fun ask(body: String, name: String?) {
             val full = "$instruction\n\n---\n" + (name?.let { "$it\n\n" } ?: "") + body.take(8000) + "\n---"
             askModel(context, shown, model, after, fullText = full)
@@ -318,8 +401,14 @@ class AssistantViewModel : ViewModel() {
         background.execute {
             val page = runCatching { WebSearch.page(link) }
             mainThread.post {
-                exchanges.removeAll { it.id == reading.id }
                 thinking = false
+                // Left the chat while the page was being read: the request goes with it.
+                if (exchanges.none { it.id == reading.id }) {
+                    parked?.list?.removeAll { it.id == reading.id }
+                    persist()
+                    return@post after(false)
+                }
+                exchanges.removeAll { it.id == reading.id }
                 page.fold(
                     onSuccess = { p ->
                         if (p.text.isBlank()) {
@@ -356,6 +445,13 @@ class AssistantViewModel : ViewModel() {
         search: String? = null,
         fullText: String? = null,
     ) {
+        // Still writing an answer for a chat the user left: one answer at a time.
+        if (thinking) {
+            exchanges += Exchange(nextId++, asked, ToolResult.Failed("I'm still finishing an answer in another chat. Ask again in a moment."))
+            persist()
+            return after(false)
+        }
+        ensureChatId()
         val messages = conversation() + GranitePrompt.Message(GranitePrompt.Role.USER, fullText ?: asked)
         val placeholder = Exchange(nextId++, asked, ToolResult.Done(""), thinking = true, fullText = fullText)
         exchanges += placeholder
@@ -431,15 +527,14 @@ class AssistantViewModel : ViewModel() {
                         persist()
                         return@generate after(false)
                     }
-                    // The model asked for phone tools: run them like any other request. Calls
-                    // and texts still stop at a confirmation card.
-                    if (text.isBlank()) {
-                        val i = exchanges.indexOfFirst { it.id == placeholderId }
-                        if (i >= 0) exchanges.removeAt(i)
-                    } else {
-                        replace(placeholderId) { it.copy(result = ToolResult.Done(text), thinking = false, fromModel = true) }
-                    }
-                    runCalls(context, actions, if (text.isBlank()) asked else "", after)
+                    // The model asked for phone tools: run them like any other request (calls and
+                    // texts still stop at a confirmation card). Only the tools' own results are
+                    // shown: the model's words ("Dark mode is now off") were written before
+                    // anything ran, and could say the opposite of what happened.
+                    val target = listOf(placeholderId)
+                    val i = target.indexOfFirst { it.id == placeholderId }
+                    if (i >= 0) target.removeAt(i)
+                    runCalls(context, actions, asked, after, target)
                 }
             }
         }
@@ -480,6 +575,13 @@ class AssistantViewModel : ViewModel() {
 
     /** Before the model is downloaded, a search shows the results themselves. */
     private fun searchOnly(asked: String, query: String, after: (Boolean) -> Unit) {
+        // Still writing an answer for a chat the user left: one answer at a time.
+        if (thinking) {
+            exchanges += Exchange(nextId++, asked, ToolResult.Failed("I'm still finishing an answer in another chat. Ask again in a moment."))
+            persist()
+            return after(false)
+        }
+        ensureChatId()
         val placeholder = Exchange(nextId++, asked, ToolResult.Done(""), thinking = true, status = "Searching the web…")
         exchanges += placeholder
         thinking = true
@@ -562,7 +664,13 @@ class AssistantViewModel : ViewModel() {
      * taps ([QuickTiles]) take a moment, so each shows a card that fills in when it's done,
      * and the next call waits for it; [after] runs once all are finished.
      */
-    private fun runCalls(context: Context, calls: List<ToolCall>, firstAsked: String, after: (Boolean) -> Unit) {
+    private fun runCalls(
+        context: Context,
+        calls: List<ToolCall>,
+        firstAsked: String,
+        after: (Boolean) -> Unit,
+        into: MutableList<Exchange> = exchanges,
+    ) {
         var close = false
         fun step(i: Int) {
             if (i == calls.size) {
@@ -576,7 +684,7 @@ class AssistantViewModel : ViewModel() {
             val askedHere = if (i == 0) firstAsked else ""
             if (QuickTiles.handles(call)) {
                 val placeholder = Exchange(nextId++, askedHere, ToolResult.Done(""), thinking = true, status = "Tapping Quick Settings…", call = call)
-                exchanges += placeholder
+                into += placeholder
                 QuickTiles.run(context, call) { result ->
                     replace(placeholder.id) { it.copy(result = result, thinking = false) }
                     step(i + 1)
@@ -584,7 +692,7 @@ class AssistantViewModel : ViewModel() {
             } else if (call.name in DeviceTools.async) {
                 // Tools that wait on the network (the weather): same card-then-fill.
                 val placeholder = Exchange(nextId++, askedHere, ToolResult.Done(""), thinking = true, status = DeviceTools.asyncStatus(call), call = call)
-                exchanges += placeholder
+                into += placeholder
                 DeviceTools.async.getValue(call.name)(context, call) { result ->
                     replace(placeholder.id) { it.copy(result = result, thinking = false) }
                     if ((result as? ToolResult.Done)?.closePanel == true) close = true
@@ -592,7 +700,7 @@ class AssistantViewModel : ViewModel() {
                 }
             } else {
                 val result = DeviceTools.run(context, call)
-                exchanges += Exchange(nextId++, askedHere, result, call = call)
+                into += Exchange(nextId++, askedHere, result, call = call)
                 if ((result as? ToolResult.Done)?.closePanel == true) close = true
                 step(i + 1)
             }
@@ -602,8 +710,19 @@ class AssistantViewModel : ViewModel() {
 
     private fun replace(id: Int, change: (Exchange) -> Exchange) {
         val i = exchanges.indexOfFirst { it.id == id }
-        if (i >= 0) exchanges[i] = change(exchanges[i])
+        if (i >= 0) {
+            exchanges[i] = change(exchanges[i])
+            return
+        }
+        parked?.list?.let { l ->
+            val j = l.indexOfFirst { it.id == id }
+            if (j >= 0) l[j] = change(l[j])
+        }
     }
+
+    /** The list an exchange is in: the chat on screen, or the one left while it was answering. */
+    private fun listOf(id: Int): MutableList<Exchange> =
+        if (exchanges.any { it.id == id }) exchanges else parked?.list?.takeIf { l -> l.any { it.id == id } } ?: exchanges
 
     /** The user tapped Call/Send on a confirm card. */
     fun confirm(context: Context, exchange: Exchange): Boolean {

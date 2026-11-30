@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -60,7 +59,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.shuttle.assistant.engine.Access
@@ -118,7 +117,7 @@ fun AssistantPanel(
     talk.requestMic = { mic.launch(Access.MICROPHONE.permissions.first()) }
 
     fun send() {
-        if (vm.thinking) return // keep what's typed until the current reply is done
+        if (vm.thinkingHere) return // keep what's typed until the current reply is done
         val text = input
         input = ""
         if (text.isNotBlank()) talk.submit(text, spoken = false)
@@ -133,6 +132,15 @@ fun AssistantPanel(
     }
     LaunchedEffect(vm.exchanges.size) {
         if (vm.exchanges.isNotEmpty()) list.animateScrollToItem(vm.exchanges.lastIndex)
+    }
+    // Follow an answer as it's written, unless the user has scrolled up to read something else.
+    val last = vm.exchanges.lastOrNull()
+    LaunchedEffect(last?.id, last?.result?.text?.length, last?.thinking) {
+        if (last == null) return@LaunchedEffect
+        val info = list.layoutInfo
+        val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@LaunchedEffect
+        val nearEnd = lastVisible.index >= info.totalItemsCount - 2
+        if (nearEnd) list.scrollToItem(vm.exchanges.lastIndex, Int.MAX_VALUE / 2)
     }
 
     val state = voice?.state ?: VoiceSession.State.Idle
@@ -206,18 +214,19 @@ fun AssistantPanel(
                         maxLines = 2,
                     )
                 },
-                singleLine = true,
+                // Enter is a new line; only the send button sends, so a long message can be
+                // written in parts without going off half-finished.
+                maxLines = 5,
                 shape = RoundedCornerShape(28.dp),
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() }),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
             when {
-                vm.thinking -> FilledIconButton(onClick = { vm.stopThinking() }) {
+                vm.thinkingHere -> FilledIconButton(onClick = { vm.stopThinking() }) {
                     Icon(Icons.Rounded.Stop, contentDescription = "Stop")
                 }
                 input.isNotBlank() -> FilledIconButton(onClick = { send() }) {

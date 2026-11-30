@@ -89,8 +89,12 @@ settings, where Android keeps the "Voice input" choice.
 5. **A card shows what happened** (`ui/AssistantPanel.kt`), with copy and read-aloud buttons
    under each answer (copying drops the Markdown symbols; reading uses the phone's
    text-to-speech, and tapping again stops it), with any Markdown in an answer
-   shown as formatting and left out when it's read aloud (`text/Markdown.kt`). The
-   conversation itself is kept by `ui/AssistantViewModel.kt`.
+   shown as formatting and left out when it's read aloud (`text/Markdown.kt`). The list
+   follows an answer as it's written, unless you've scrolled up. Enter in the text box starts
+   a new line; only the send button sends. The
+   conversation itself is kept by `ui/AssistantViewModel.kt`. The full-screen chat's
+   conversation lives as long as Shuttle's process (`ChatHost` in `MainActivity.kt`), not just
+   its screen.
 
 If the fast path doesn't recognise the command, `engine/SmallTalk.kt` checks for the social
 things people say (hello, thanks, "what can you do?", "never mind", which closes the panel).
@@ -118,6 +122,16 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   about 3,500, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
   tokens. Sampling is gentle (temperature 0.3, with min-p and a light repeat penalty so a
   small model doesn't loop through the same list item).
+- **Answers carry on.** An answer keeps being written if you switch to another chat or close
+  the app. The chat you left is set aside, saved, and its answer goes into it as it's written;
+  opening it again shows it as it is, and it's saved again when the answer is done. Closing the
+  app mid-answer reopens that chat. While the model is writing, `llm/AnswerService.kt` shows a
+  quiet "Shuttle is answering…" notification (a short foreground service on Android 14+), so
+  Android doesn't stop a closed app's work. One answer is written at a time: asking the model
+  something else meanwhile says it's still finishing the other one.
+- **Phone actions report what really happened.** When the model asks for a phone tool, only
+  the tool's own result is shown, never the model's words about it: those are written before
+  anything runs, and could claim "Dark mode is off" when it wasn't.
 - **Stopping.** Stop asks the native code to abort, which llama.cpp checks during every step of
   its work, so it stops even while a long prompt is still being read.
 - **Getting the model.** `llm/ModelManager.kt` keeps track of it and `llm/ModelDownloadService.kt`
@@ -298,6 +312,7 @@ timers are created in your own clock app, which rings them.
 | `search/WebSearch.kt` | Web search: DuckDuckGo's HTML results, then Wikipedia |
 | `search/SearchResults.kt` | Reading DuckDuckGo's results page; results written out for the model |
 | `llm/LlamaEngine.kt` | Kotlin side of the native bridge to llama.cpp |
+| `llm/AnswerService.kt` | Keeps Shuttle running (with a notification) while an answer is written |
 | `llm/LocalModel.kt` | Loads the model when needed, streams replies, unloads when idle |
 | `llm/ModelManager.kt` | The model's state: download, check, install, update, delete |
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |

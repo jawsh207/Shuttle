@@ -181,6 +181,8 @@ class VoiceSession(private val context: Context) {
      * [then] runs straight away so the conversation doesn't stall.
      */
     fun speak(text: String, then: () -> Unit = {}) {
+        // The screen this belonged to is gone (an answer finished after the app was closed).
+        if (closed) return
         cancelListening()
         val engine = engine() ?: return then()
         if (!ttsReady) {
@@ -207,8 +209,11 @@ class VoiceSession(private val context: Context) {
         }
     }
 
-    /** Releases the recogniser and TTS engine. */
+    private var closed = false
+
+    /** Releases the recogniser and TTS engine; nothing is spoken after this. */
     fun close() {
+        closed = true
         cancelListening()
         stopSpeaking()
         recognizer?.destroy()

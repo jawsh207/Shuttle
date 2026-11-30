@@ -38,7 +38,7 @@ nothing is sent anywhere.
 | --- | --- |
 | Flashlight | "flashlight on", "toggle the torch" |
 | Radios | "turn off Wi-Fi", "Bluetooth on", "mobile data off", "NFC on" |
-| Other switches | "airplane mode on", "location off", "hotspot on", "dark mode on" |
+| Other switches | "airplane mode on", "location off", "hotspot on", "dark mode on", "switch to light mode" |
 | Quick Settings tiles | "battery saver on", "turn on night light", "extra dim off", "data saver on", "start screen recording", "turn on the Caffeine tile", "tap the sync tile" |
 | Do Not Disturb and ringer | "turn on do not disturb", "silence my phone", "vibrate mode" |
 | Screen | "brightness 40%", "dim the screen", "auto-rotate off", "adaptive brightness on" |
@@ -263,6 +263,7 @@ Settings (the gear in the chat's search bar) lets you grant things ahead of time
 | Calendar | "What's on my calendar?" |
 | Call logs | "Who called?" and "call them back" |
 | Approximate location | The weather where you are, when no place is named |
+| Foreground service (granted at install) | Finishing an answer after you close the app, with a "Shuttle is answering…" notification |
 | Notifications (Android 13+) | Showing reminders (and the model download's progress) |
 | Alarms and reminders (exact alarms, granted at install) | Reminders on time; set again after a restart |
 | Set alarms | Creating alarms and timers in your clock app |

@@ -488,4 +488,12 @@ class CommandParserTest {
         assertEquals("turn on wifi", CommandParser.normalize("Hey Shuttle, can you turn on Wi Fi for me please?"))
         assertNull(CommandParser.parse("   "))
     }
+
+    @Test
+    fun lightModeIsDarkModeOff() {
+        check("turn on light mode", call("dark_mode", "state" to "off"))
+        check("turn off light theme", call("dark_mode", "state" to "on"))
+        check("switch to light mode", call("dark_mode", "state" to "off"))
+        check("switch to dark mode", call("dark_mode", "state" to "on"))
+    }
 }

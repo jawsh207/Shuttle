@@ -2,11 +2,13 @@ package app.shuttle.assistant
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,7 +51,9 @@ import java.io.File
  */
 class MainActivity : ComponentActivity() {
 
-    private val vm: AssistantViewModel by viewModels()
+    // The conversation outlives this screen (see ChatHost), so an answer keeps going when the
+    // app is closed and is there when it's opened again.
+    private val vm: AssistantViewModel by lazy { ViewModelProvider(ChatHost)[AssistantViewModel::class.java] }
     private var voice: VoiceSession? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,9 +65,13 @@ class MainActivity : ComponentActivity() {
         LocalModel.configure(ModelPrompts.prefix(), File(filesDir, "model-state"))
         ModelManager.ready?.let { LocalModel.prepareAfterFirstFrame(it.file) }
         val prefs = VoicePrefs(this)
-        val chatPrefs = ChatPrefs(this)
+        val chatPrefs = ChatPrefs(applicationContext)
         val store = ChatStore(File(filesDir, "chats"))
-        vm.attach(store) { chatPrefs.saveChats }
+        vm.attach(this, store) { chatPrefs.saveChats }
+        // Each launch starts a new chat, unless an answer is still being written: then it's
+        // shown where it was left.
+        if (savedInstanceState == null && !vm.thinking && !vm.keepOnReturn) vm.newChat()
+        vm.keepOnReturn = false
         // Shared from another app ("Share › Shuttle"): offer to summarize, explain or translate it.
         if (savedInstanceState == null) takeShared(intent)
         val session = VoiceSession(this).also { voice = it }
@@ -113,8 +121,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (vm.thinking) vm.keepOnReturn = true
         voice?.close()
         voice = null
         super.onDestroy()
     }
+}
+
+/**
+ * Holds the full-screen chat's conversation for as long as Shuttle's process runs, not just as
+ * long as its screen is open: closing the app doesn't drop an answer that's being written.
+ */
+object ChatHost : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
 }

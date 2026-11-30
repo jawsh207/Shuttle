@@ -542,6 +542,13 @@ object CommandParser {
 
         // Hotspot before Wi-Fi so "wifi hotspot" is the hotspot.
         addAll(switchRules("hotspot", ALIASES.getValue("hotspot")))
+        // "Light mode" is dark mode off (and must come before the flashlight's "light").
+        addAll(switchRules("dark_mode", "light\\s+(?:mode|theme|display)") { state ->
+            switchCall("dark_mode", when (state) { "on" -> "off"; "off" -> "on"; else -> state })
+        })
+        add(Rule("(?:switch|change|go|set\\s+(?:it|the\\s+phone|my\\s+phone))\\s+(?:back\\s+)?to\\s+$ART(light|dark)\\s+(?:mode|theme)") {
+            switchCall("dark_mode", if (it.groupValues[1].lowercase() == "dark") "on" else "off")
+        })
         addAll(switchRules("flashlight", ALIASES.getValue("flashlight"), aloneToggles = true))
         addAll(switchRules("wifi", ALIASES.getValue("wifi")))
         addAll(switchRules("bluetooth", ALIASES.getValue("bluetooth")))
