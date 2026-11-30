@@ -526,6 +526,7 @@ class CommandParserTest {
         check("is the ringer silenced", call("status", "setting" to "ringer_mode"))
         check("what's switched on at the moment", call("status", "setting" to "all"))
         check("time my eggs for 7 minutes", call("set_timer", "seconds" to "420"))
+        check("start a 3 minute countdown for the tea", call("set_timer", "seconds" to "180", "label" to "tea"))
         check("do I have anything today", call("calendar_events", "day" to "today"))
         check("set an alarm at 5 pm labeled pick up kids", call("set_alarm", "hour" to "17", "minute" to "0", "label" to "pick up kids"))
         check("open settings for whatsapp", call("open_settings", "app" to "whatsapp"))

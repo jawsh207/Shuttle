@@ -43,4 +43,19 @@ class FollowUpsTest {
         assertNull(FollowUps.resolve("turn it off", ToolCall("set_timer", mapOf("seconds" to "60"))))
         assertNull(FollowUps.resolve("turn on wifi", torchOn))
     }
+
+    @Test
+    fun undoSameForAndNewTimes() {
+        val dark = ToolCall("dark_mode", mapOf("state" to "on"))
+        assertEquals(ToolCall("dark_mode", mapOf("state" to "off")), FollowUps.resolve("switch it back", dark))
+        assertEquals(ToolCall("dark_mode", mapOf("state" to "off")), FollowUps.resolve("undo that", dark))
+        val wifiOff = ToolCall("wifi", mapOf("state" to "off"))
+        assertEquals(ToolCall("bluetooth", mapOf("state" to "off")), FollowUps.resolve("same for bluetooth", wifiOff))
+        assertEquals(ToolCall("hotspot", mapOf("state" to "on")), FollowUps.resolve("and the hotspot too", ToolCall("wifi", mapOf("state" to "on"))))
+        assertEquals(ToolCall("flashlight", mapOf("state" to "off")), FollowUps.resolve("actually leave it off", ToolCall("flashlight", mapOf("state" to "on"))))
+        assertEquals("9", FollowUps.resolve("make it 9 instead", ToolCall("set_alarm", mapOf("hour" to "8", "minute" to "0")))?.args?.get("hour"))
+        // Not follow-ups.
+        assertEquals(null, FollowUps.resolve("same for me", wifiOff))
+        assertEquals(null, FollowUps.resolve("what's the weather too", wifiOff))
+    }
 }

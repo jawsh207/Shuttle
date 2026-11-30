@@ -1,0 +1,62 @@
+# Fresh wordings, kept apart from cases.tsv: no quick rule is written from these, so the
+# whole-assistant score here shows how well Shuttle copes with what nobody planned for.
+# Same columns as cases.tsv. When one of these leads to a new rule, move it to cases.tsv and
+# write a new fresh one in its place.
+#
+# --- Settings, said indirectly
+the screen's blinding me at night	dark_mode state=on
+I'm heading into a movie	ringer_mode mode=silent | do_not_disturb state=on
+nobody should be able to reach me until lunch	do_not_disturb state=on
+my battery is dying, help	quick_setting name=battery saver state=on
+I can't hear the music	volume action=up
+it's too loud	volume action=down
+the phone keeps flipping sideways when I lie down	auto_rotate state=off
+I want to use my wireless earbuds	bluetooth state=on
+going for a run, no need for wifi	wifi state=off
+make it so I can see the keyboard in the dark	flashlight state=on | dark_mode state=on
+my friend needs internet from my phone	hotspot state=on
+stop the phone from knowing my location	location state=off
+put the phone in plane mode	airplane_mode state=on
+I'm off the plane now	airplane_mode state=off
+turn the volume all the way down	volume action=set percent=0 | volume action=down | ringer_mode mode=silent
+mute my phone	ringer_mode mode=silent | volume action=mute
+# --- Follow-ups in new words
+nah, turn that off again	flashlight state=off	flashlight on || Flashlight on.
+same thing for location	location state=off	turn off bluetooth || Bluetooth off.
+flip it back	wifi state=on	turn off wifi || Wi-Fi off.
+push it to 7:30	set_alarm hour=7 minute=30	set an alarm for 7 || Alarm set for 7:00 AM.
+# --- Clock and reminders
+get me up at 6 tomorrow	set_alarm hour=6
+I need to leave in 25 minutes, let me know	set_timer seconds=1500 | set_reminder when=*
+set a timer, 10 minutes, for the pasta	set_timer seconds=600
+nudge me about the laundry at 4	set_reminder text=laundry when=*
+add pay rent to my reminders for the 1st	set_reminder text=rent when=*
+what's my next alarm	alarms
+# --- People
+phone my sister	call contact=sister
+get grandma on the phone	call contact=grandma
+send a quick text to Ben saying running late	send_sms contact=ben message=late | send_sms text=ben
+shoot Maria a message that dinner is ready	send_sms contact=maria message=dinner | send_sms text=maria
+did anyone text me	read_notifications
+what's Chris's email	contact_info contact=chris field=email
+# --- Apps and media
+fire up youtube	open_app name=youtube
+bring up the camera	camera mode=photo | open_app name=camera
+throw on some lofi beats	play_music query=lofi
+next song please	media action=next
+stop the music	media action=pause
+# --- Information
+do I need a jacket today	weather day=today
+what's it like outside	weather
+how's my battery doing	battery_status
+what's on the agenda for friday	calendar_events day=friday
+what's the score of the yankees game	web_search query=*
+how much is gas right now	web_search query=*
+# --- Plain answers: no tool
+what's the square root of 144	-
+give me three dinner ideas with chicken	-
+how do you say thank you in japanese	-
+what causes thunder	-
+write a haiku about coffee	-
+is a tomato a fruit	-
+what's a good stretch for lower back pain	-

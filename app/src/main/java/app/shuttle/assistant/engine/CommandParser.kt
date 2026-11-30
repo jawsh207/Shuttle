@@ -715,7 +715,10 @@ object CommandParser {
         add(Rule("(?:set|start|create|make|add|put|run)\\s+(?:an?\\s+|the\\s+|my\\s+)?(?:timer|countdown|count down)\\s+(?:for\\s+|of\\s+|to\\s+)?(.+)") { timer(it.groupValues[1]) })
         add(Rule("(?:timer|countdown)\\s+(?:for\\s+|of\\s+)?(.+)") { timer(it.groupValues[1]) })
         add(Rule("count\\s*down\\s+(?:from\\s+|for\\s+)?(.+)") { timer(it.groupValues[1]) })
-        add(Rule("(?:(?:set|start|create|make|add|put|give me|i need)\\s+)?(?:an?\\s+)?(.+?)\\s+(?:timer|countdown)") { timer(it.groupValues[1]) })
+        // "a 3 minute countdown for the tea": what it's for becomes the timer's label.
+        add(Rule("(?:(?:set|start|create|make|add|put|give me|i need)\\s+)?(?:an?\\s+)?(.+?)\\s+(?:timer|countdown)(?:\\s+for\\s+(?:the\\s+|my\\s+)?([^\\d].*))?") { m ->
+            timer(m.groupValues[1])?.let { t -> m.groupValues[2].trim().takeIf { it.isNotEmpty() }?.let { ToolCall(t.name, t.args + ("label" to it)) } ?: t }
+        })
         add(Rule("time\\s+(.+)") { timer(it.groupValues[1]) })
         add(Rule("(?:remind|ping|alert|buzz|tell|wake)\\s+me(?:\\s+up)?\\s+in\\s+(.+)") { timer(it.groupValues[1]) })
 

@@ -1,6 +1,10 @@
 package app.shuttle.assistant.llm
 
+import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.Json
+import app.shuttle.assistant.engine.Offers
+import app.shuttle.assistant.engine.Router
+import app.shuttle.assistant.engine.ThinkHints
 import app.shuttle.assistant.engine.ToolCall
 import app.shuttle.assistant.engine.field
 import org.junit.Assert.assertTrue
@@ -10,11 +14,15 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /**
  * Scores the real model on `eval/cases.tsv`: each request is sent with exactly the prompt,
  * tool list and grammar the app uses, and the tool calls it writes are compared with the
- * expected ones.
+ * expected ones. It also scores the whole assistant: each request goes through [Router] as
+ * in the app (quick rules, follow-ups, offers, searches), and only what Router sends to the
+ * model is scored by the model's answer.
  *
  * Runs only where a llama.cpp server with the model is reachable (`SHUTTLE_EVAL_URL`), which
  * is the "Model test" workflow; everywhere else it's skipped. It writes a Markdown report to
@@ -26,8 +34,13 @@ import java.time.LocalDate
  */
 class ModelEvalTest {
 
-    private data class Case(val section: String, val request: String, val expected: List<ToolCall>?, val earlier: List<String>)
-    private data class Outcome(val case: Case, val ok: Boolean, val got: List<ToolCall>, val raw: String, val tokens: Int, val ms: Double, val thought: Boolean)
+    /** [expected]: the acceptable answers (each a list of calls), or null for a plain answer. */
+    private data class Case(val section: String, val request: String, val expected: List<List<ToolCall>>?, val earlier: List<String>, val fresh: Boolean = false)
+    private data class Outcome(
+        val case: Case, val ok: Boolean, val got: List<ToolCall>, val raw: String, val tokens: Int, val ms: Double, val thought: Boolean,
+        /** The whole assistant: who handled it ([Router]) and what it did. */
+        val route: String, val appGot: List<ToolCall>, val appOk: Boolean,
+    )
     private data class Reply(val text: String, val tokens: Int, val ms: Double)
 
     @Test
@@ -35,11 +48,15 @@ class ModelEvalTest {
         val url = System.getenv("SHUTTLE_EVAL_URL")
         assumeTrue("SHUTTLE_EVAL_URL not set", !url.isNullOrBlank())
         val limit = System.getenv("SHUTTLE_EVAL_LIMIT")?.toIntOrNull() ?: 0
-        val cases = load(File(root(), "eval/cases.tsv")).let { if (limit > 0) it.take(limit) else it }
+        // cases.tsv, then fresh.tsv: wordings no quick rule was written from.
+        val cases = (load(File(root(), "eval/cases.tsv")) + load(File(root(), "eval/fresh.tsv"), fresh = true))
+            .let { if (limit > 0) it.take(limit) else it }
         val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
         report.parentFile?.mkdirs()
         val outcomes = cases.map { c ->
-            val think = thinkFor(c)
+            val before = beforeFor(c)
+            val route = Router.route(c.request, before, ZonedDateTime.of(2026, 6, 15, 12, 30, 0, 0, ZoneId.of("America/New_York")))
+            val think = thinkFor(c, before)
             val reply = try {
                 complete(url!!, prompt(c, think), think)
             } catch (e: Exception) {
@@ -49,12 +66,23 @@ class ModelEvalTest {
             }
             val raw = reply.text
             val got = GranitePrompt.toolCalls(raw).mapNotNull(ModelPrompts::sanitize)
-            Outcome(c, matches(c.expected, got), got, raw, reply.tokens, reply.ms, think != GranitePrompt.Think.OFF)
+            // What the app does with it: the quick rules' calls, a search, or the model's calls.
+            val appGot = when (route) {
+                is Router.Route.Run -> route.calls
+                is Router.Route.Search -> listOf(ToolCall("web_search", mapOf("query" to route.query)))
+                is Router.Route.Model -> if (route.presearch != null) listOf(ToolCall("web_search", mapOf("query" to route.presearch))) else got
+                Router.Route.ModelFollowUp -> got
+                else -> emptyList()
+            }
+            Outcome(
+                c, matches(c.expected, got), got, raw, reply.tokens, reply.ms, think != GranitePrompt.Think.OFF,
+                route::class.simpleName ?: "?", appGot, matches(c.expected, appGot),
+            )
         }
         val passed = outcomes.count { it.ok }
         val share = passed.toDouble() / outcomes.size
         report.writeText(markdown(outcomes))
-        println("Model test: $passed of ${outcomes.size} passed. Report: ${report.absolutePath}")
+        println("Model test: $passed of ${outcomes.size} passed; whole assistant ${outcomes.count { it.appOk }}. Report: ${report.absolutePath}")
         val min = System.getenv("SHUTTLE_EVAL_MIN")?.toDoubleOrNull() ?: 0.0
         assertTrue("Only $passed of ${outcomes.size} passed (minimum ${(min * 100).toInt()}%)", share >= min)
     }
@@ -65,15 +93,16 @@ class ModelEvalTest {
         return dir ?: error("eval/cases.tsv not found")
     }
 
-    private fun load(file: File): List<Case> {
+    private fun load(file: File, fresh: Boolean = false): List<Case> {
+        if (!file.exists()) return emptyList()
         var section = ""
         return file.readLines().mapNotNull { line ->
             if (line.startsWith("# ---")) section = line.removePrefix("# ---").trim()
             if (line.isBlank() || line.startsWith("#")) return@mapNotNull null
             val cols = line.split('\t')
-            val expected = cols[1].trim().takeIf { it != "-" }?.split(" ; ")?.map(::parseCall)
+            val expected = cols[1].trim().takeIf { it != "-" }?.split(" | ")?.map { alt -> alt.trim().split(" ; ").map(::parseCall) }
             val earlier = cols.getOrNull(2)?.split(" || ")?.map { it.trim() }.orEmpty()
-            Case(section, cols[0].trim(), expected, earlier)
+            Case(if (fresh) "Fresh: $section" else section, cols[0].trim(), expected, earlier, fresh)
         }
     }
 
@@ -90,11 +119,30 @@ class ModelEvalTest {
      */
     private val mode = System.getenv("SHUTTLE_EVAL_THINK")?.lowercase() ?: "off"
 
-    private fun thinkFor(c: Case): GranitePrompt.Think = when (mode) {
+    private fun thinkFor(c: Case, before: Router.Before): GranitePrompt.Think = when (mode) {
         "low" -> GranitePrompt.Think.LOW
         "on", "full" -> GranitePrompt.Think.FULL
-        "auto" -> if (app.shuttle.assistant.engine.ThinkHints.shouldThink(c.request, afterCommand = c.earlier.isNotEmpty())) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
+        // As the app decides it: after a command or an offer, a short reply thinks too.
+        "auto" -> {
+            val afterCommand = before.lastIsCommand || before.lastModelText?.let(Offers::isOffer) == true
+            if (ThinkHints.shouldThink(c.request, afterCommand)) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
+        }
         else -> GranitePrompt.Think.OFF
+    }
+
+    /**
+     * The chat before the request, as the app would know it: an earlier line the quick rules
+     * understand was a phone command (its reply Shuttle's own); otherwise it went to the model
+     * and the reply is the model's.
+     */
+    private fun beforeFor(c: Case): Router.Before {
+        var before = Router.Before()
+        c.earlier.chunked(2).forEach { turn ->
+            val calls = CommandParser.parseAll(turn[0])
+            before = if (calls.isNotEmpty()) Router.Before(lastCall = calls.last(), lastIsCommand = true)
+            else Router.Before(lastCall = before.lastCall, lastModelText = turn.getOrNull(1))
+        }
+        return before
     }
 
     private fun prompt(c: Case, think: GranitePrompt.Think): String {
@@ -104,8 +152,10 @@ class ModelEvalTest {
         return GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
     }
 
-    private fun matches(expected: List<ToolCall>?, got: List<ToolCall>): Boolean {
-        if (expected == null) return got.isEmpty()
+    private fun matches(expected: List<List<ToolCall>>?, got: List<ToolCall>): Boolean =
+        expected?.any { matchesOne(it, got) } ?: got.isEmpty()
+
+    private fun matchesOne(expected: List<ToolCall>, got: List<ToolCall>): Boolean {
         if (expected.size != got.size) return false
         return expected.zip(got).all { (want, have) ->
             want.name == have.name && want.args.all { (k, v) ->
@@ -165,6 +215,8 @@ class ModelEvalTest {
         append('"')
     }
 
+    private fun showExpected(e: List<List<ToolCall>>?) = if (e == null) "(answer)" else e.joinToString(" or ") { show(it) }
+
     private fun show(calls: List<ToolCall>?) =
         if (calls.isNullOrEmpty()) "(answer)" else calls.joinToString(" ; ") { c -> (listOf(c.name) + c.args.map { "${it.key}=${it.value}" }).joinToString(" ") }
 
@@ -189,22 +241,47 @@ class ModelEvalTest {
         appendLine("Average written per reply: phone requests ${cost(tool)}; plain questions ${cost(answer)}. " +
             "Cases that thought: ${outcomes.count { it.thought }}.")
         appendLine()
-        appendLine("| Section | Passed |")
-        appendLine("| --- | --- |")
+        // The whole assistant: the quick rules, follow-ups, offers and searches first, the
+        // model only for the rest, exactly as Router sends them in the app.
+        val byRules = outcomes.filter { it.route != "Model" && it.route != "ModelFollowUp" }
+        val byModel = outcomes - byRules.toSet()
+        val fresh = outcomes.filter { it.case.fresh }
+        if (fresh.isNotEmpty()) {
+            appendLine("**Fresh wordings (no rule written from them): whole assistant ${fresh.count { it.appOk }} of ${fresh.size} " +
+                "(${fresh.count { it.appOk } * 100 / fresh.size}%), model alone ${fresh.count { it.ok }}.** This is the honest number.")
+            appendLine()
+        }
+        appendLine("**Whole assistant: ${outcomes.count { it.appOk }} of ${outcomes.size} (${outcomes.count { it.appOk } * 100 / outcomes.size}%).** " +
+            "Handled without the model: ${byRules.size} (${byRules.count { it.appOk }} right); by the model: ${byModel.size} (${byModel.count { it.appOk }} right).")
+        appendLine()
+        appendLine("| Section | Model alone | Whole assistant |")
+        appendLine("| --- | --- | --- |")
         outcomes.groupBy { it.case.section }.forEach { (section, list) ->
-            appendLine("| $section | ${list.count { it.ok }} / ${list.size} |")
+            appendLine("| $section | ${list.count { it.ok }} / ${list.size} | ${list.count { it.appOk }} / ${list.size} |")
+        }
+        val appFailed = outcomes.filter { !it.appOk }
+        if (appFailed.isNotEmpty()) {
+            appendLine()
+            appendLine("## Whole assistant: misses")
+            appendLine()
+            appendLine("| Request | Handled by | Expected | Did |")
+            appendLine("| --- | --- | --- | --- |")
+            appFailed.forEach { o ->
+                val asked = (if (o.case.earlier.isNotEmpty()) "(after \"${o.case.earlier.first()}\") " else "") + o.case.request
+                appendLine("| $asked | ${o.route} | ${showExpected(o.case.expected)} | ${show(o.appGot)} |")
+            }
         }
         val failed = outcomes.filter { !it.ok }
         if (failed.isNotEmpty()) {
             appendLine()
-            appendLine("## Failed")
+            appendLine("## Model alone: misses")
             appendLine()
             appendLine("| Request | Expected | Got | Reply (start) |")
             appendLine("| --- | --- | --- | --- |")
             failed.forEach { o ->
                 val reply = GranitePrompt.visibleText(o.raw).replace('\n', ' ').replace("|", "\\|").take(90)
                 val asked = (if (o.case.earlier.isNotEmpty()) "(after \"${o.case.earlier.first()}\") " else "") + o.case.request
-                appendLine("| $asked | ${show(o.case.expected)} | ${show(o.got)} | $reply |")
+                appendLine("| $asked | ${showExpected(o.case.expected)} | ${show(o.got)} | $reply |")
             }
         }
     }

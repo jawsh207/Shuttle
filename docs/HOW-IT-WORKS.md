@@ -166,7 +166,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   follow-ups like "turn it back on", questions that should be searched, questions that
   should just be answered) with the tool call each should make.
   `app/src/test/.../llm/ModelEvalTest.kt` sends each one to the real model with the app's
-  own prompt, tools, grammar and sampling, and scores the calls. It runs in the "Model test"
+  own prompt, tools, grammar and sampling, and scores the calls. It also scores the whole
+  assistant: each request goes through `engine/Router.kt`, the same code the app uses to decide
+  who answers (quick rules, follow-ups, a "yes" to an offer, searches, the model), so only what
+  the app would really send to the model is judged on the model's reply. `eval/fresh.tsv` holds
+  wordings no quick rule was written from; its whole-assistant score is the honest measure of
+  how Shuttle copes with what nobody planned for. It runs in the "Model test"
   workflow (`.github/workflows/model-test.yml`) on GitHub's machines, whenever something the
   model sees changes or by hand; the report is on the run's page. Elsewhere the test is
   skipped.
@@ -227,7 +232,10 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   the model is downloaded, a search shows the results themselves.
 - **Follow-ups to a command.** "Turn it off", "switch it back on", "it's still on", "that
   didn't work" and "try again" act on the last phone command (`engine/FollowUps.kt`): "it's
-  still on" after "flashlight off" turns it off again. They're handled before the parser and
+  still on" after "flashlight off" turns it off again. "Undo that" and "switch it back" set
+  the opposite, "same for Bluetooth" or "and the hotspot too" apply the same switch to
+  another feature, "leave it off" sets it, and after an alarm "make it 9 instead" moves it.
+  They're handled before the parser and
   never by the model, which could otherwise just say it had done it; the model is also told
   never to claim a change it didn't make with a tool.
 - **Follow-ups versus commands.** Right after the model has answered, a few words that are
@@ -372,12 +380,13 @@ timers are created in your own clock app, which rings them.
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
 | `llm/GranitePrompt.kt` | Granite's prompt format and tool-call reading |
+| `engine/Router.kt` | Who handles a request: quick rules, follow-ups, offers, search, instant answers, small talk or the model |
 | `engine/ChatDigest.kt` | The short record of a long chat's turns the model no longer sees |
 | `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
-| `eval/cases.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |
+| `eval/cases.tsv`, `eval/fresh.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |
 | `llm/ModelPrompts.kt` | The model's instructions, its tools, and the argument safety check |
 | `app/src/main/cpp/shuttle_llm.cpp` | Native bridge: load, generate (with the tool grammar), free |
 | `models/manifest.json` | The project's current model choice, read by the app |

@@ -1,7 +1,8 @@
 # Requests the on-device model should handle, and the tool call it should make.
 # Columns (tab-separated): request, expected, earlier turns (optional).
 # expected: "-" for a plain answer with no tool; otherwise "tool key=value ...", several calls
-#   separated by " ; ". "key=*" means any value. Values compare without case; free text passes
+#   separated by " ; ", and other acceptable answers after " | ". (The quick rules send a text's
+#   name and message together as "text"; the phone splits them by the contacts it has.) "key=*" means any value. Values compare without case; free text passes
 #   when it contains the expected words.
 # earlier turns: user and assistant lines alternating, separated by " || ".
 # Calls are compared after ModelPrompts.sanitize, so set_switch is named by its setting.
@@ -32,6 +33,8 @@ and the hotspot too	hotspot state=on	turn on wifi || Wi-Fi on.
 switch it back	dark_mode state=off	turn on dark mode || Dark theme on.
 undo that	do_not_disturb state=off	turn on do not disturb || Do Not Disturb on.
 make it 9 instead	set_alarm hour=9	wake me up at 8 || Alarm set for 8:00 AM.
+yes	mobile_data state=off	I keep going over my data plan || I'll turn off cellular data to help you save data. Would you like me to?
+yes please	do_not_disturb state=on	my phone keeps buzzing during class || I can turn on Do Not Disturb so it stays quiet. Want me to do that?
 # --- Checking settings
 is my wifi actually on right now	status setting=wifi
 am I in dark mode	status setting=dark_mode
@@ -56,6 +59,7 @@ set an alarm at 5 pm labeled pick up kids	set_alarm hour=17 label=kids
 time my eggs for 7 minutes	set_timer seconds=420
 give me a two minute timer	set_timer seconds=120
 countdown 90 seconds	set_timer seconds=90
+start a 3 minute countdown for the tea	set_timer seconds=180
 what's the date today	date_time what=date
 what time is it	date_time what=time
 # --- Calls and messages
@@ -63,8 +67,8 @@ ring my mom	call contact=mom
 give Dave a call	call contact=dave
 dial 555 0100	call contact=*
 let Sarah know I'm running ten minutes late	send_sms contact=sarah message=late
-text Alex happy birthday	send_sms contact=alex message=birthday
-tell John I'll be home soon by text	send_sms contact=john message=home
+text Alex happy birthday	send_sms contact=alex message=birthday | send_sms text=alex happy birthday
+tell John I'll be home soon by text	send_sms contact=john message=home | send_sms text=john i'll be home
 email my boss that I'm sick today	send_email contact=boss message=sick
 reply to Priya saying sounds good	reply_message contact=priya message=sounds good
 what did Jordan say	read_notifications from=jordan

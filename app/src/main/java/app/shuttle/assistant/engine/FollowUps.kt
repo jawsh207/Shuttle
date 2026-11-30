@@ -2,7 +2,8 @@ package app.shuttle.assistant.engine
 
 /**
  * Commands that only make sense after the one before: "turn it off", "switch it back on",
- * "it's still on", "that didn't work", "try again". They act on the last command the user
+ * "it's still on", "that didn't work", "try again", "undo that", "same for Bluetooth",
+ * "leave it off", and for an alarm "make it 9 instead". They act on the last command the user
  * gave, so "Flashlight on" then "turn it off" turns the flashlight off, and "it's still on"
  * after "turn the flashlight off" tries turning it off again.
  *
@@ -11,7 +12,7 @@ package app.shuttle.assistant.engine
  */
 object FollowUps {
 
-    private fun clean(s: String) = s.lowercase().replace('’', '\'').replace(Regex("[^a-z' ]+"), " ").replace(Regex("\\s+"), " ").trim()
+    private fun clean(s: String) = s.lowercase().replace('’', '\'').replace(Regex("[^a-z0-9:' ]+"), " ").replace(Regex("\\s+"), " ").trim()
         .removePrefix("please ").removePrefix("ok ").removePrefix("okay ").removePrefix("now ").removeSuffix(" please").removeSuffix(" now").trim()
 
     private const val IT = "(?:it|that|this|them|the light|the thing)"
@@ -24,7 +25,23 @@ object FollowUps {
         Regex("(?:and\\s+)?(?:back\\s+)?(on|off)\\s+again|back\\s+(on|off)"),
         Regex("(?:shut|switch|turn)\\s+(off)"),
         Regex("(?:kill|stop)\\s+$IT()"),
+        Regex("(?:actually\\s+|just\\s+)?(?:leave|keep)\\s+$IT\\s+(on|off)"),
     )
+
+    /** "switch it back", "undo that", "change it back": the opposite of what was just set. */
+    private val undo = Regex(
+        "(?:actually\\s+)?(?:undo|reverse|revert)(?:\\s+(?:it|that|this))?|(?:switch|turn|change|put|set|flip)\\s+(?:it|that|this)\\s+back|go\\s+back|never\\s+mind\\s+(?:turn|switch)\\s+it\\s+back",
+    )
+
+    /** "same for bluetooth", "and the hotspot too", "bluetooth too": the same switch for another feature. */
+    private val sameFor = listOf(
+        Regex("(?:do\\s+)?(?:the\\s+)?same\\s+(?:for|with)\\s+(?:the\\s+)?(.+)"),
+        Regex("(?:and\\s+)?(?:the\\s+|my\\s+)?(.+?)\\s+(?:too|as\\s+well|also)"),
+        Regex("(?:and\\s+)?also\\s+(?:the\\s+|my\\s+)?(.+)"),
+    )
+
+    /** "make it 9 instead", "change it to 7:30": a new time for the alarm just set. */
+    private val newTime = Regex("(?:make|change|move|set)\\s+it\\s+(?:to\\s+|for\\s+)?(.+?)(?:\\s+instead)?|(.+?)\\s+instead")
 
     /** "it's still on" → off; "it's still off" / "it's not on" → on; "it didn't turn off" → off. */
     private val stillState = listOf(
@@ -60,6 +77,23 @@ object FollowUps {
         for (r in setState) r.matchEntire(s)?.let { m ->
             val state = m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: "off"
             return withState(state)
+        }
+        if (undo.matches(s)) {
+            when (base["state"]) {
+                "on" -> return withState("off")
+                "off" -> return withState("on")
+            }
+        }
+        // The same switch for another feature: understood by naming it with the last state.
+        base["state"]?.takeIf { it == "on" || it == "off" }?.let { state ->
+            for (r in sameFor) r.matchEntire(s)?.let { m ->
+                val other = CommandParser.parse("turn $state ${m.groupValues[1]}")
+                if (other != null && other.name != last.name && hasState(other)) return other
+            }
+        }
+        if (last.name == "set_alarm") newTime.matchEntire(s)?.let { m ->
+            val time = m.groupValues.drop(1).first { it.isNotEmpty() }
+            CommandParser.parse("set an alarm for $time")?.takeIf { it.name == "set_alarm" }?.let { return it }
         }
         if (retry.matches(s)) return ToolCall(last.name, base)
         return null

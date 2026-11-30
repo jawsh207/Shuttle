@@ -20,6 +20,7 @@ import app.shuttle.assistant.engine.CONFIRMED
 import app.shuttle.assistant.engine.FollowUps
 import app.shuttle.assistant.engine.InstantAnswers
 import app.shuttle.assistant.engine.Memory
+import app.shuttle.assistant.engine.Router
 import app.shuttle.assistant.engine.Routines
 import app.shuttle.assistant.engine.SearchHints
 import app.shuttle.assistant.engine.SearchKinds
@@ -302,63 +303,50 @@ class AssistantViewModel : ViewModel() {
                 after(close)
             }
         }
-        // "Yes" to the model offering a phone action ("I'll turn off cellular data. Would you
-        // like me to?"): do exactly that, now, when it's something the quick rules know.
-        exchanges.lastOrNull()?.takeIf { it.fromModel && Replies.yesNo(asked) == Replies.Answer.YES }?.let { last ->
-            Offers.call(last.result.text)?.let { return runCalls(context, listOf(it), asked, after = after) }
-        }
-        // "Turn it off", "it's still on", "try again": the last phone command, done properly.
-        // Answered here, never by the model, which might only say it had done it.
-        val recent = exchanges.takeLast(4)
-        val lastCall = recent.lastOrNull { it.call != null }?.call
-        val lastIsCommand = exchanges.lastOrNull()?.call != null
-        FollowUps.resolve(asked, lastCall)?.let { call ->
-            // A bare "again"/"try again" after a model answer is about that answer instead.
-            val retryOnly = call.args == (lastCall!!.args - CONFIRMED)
-            if (!retryOnly || lastIsCommand) return runCalls(context, listOf(call), asked, after = after)
-        }
         val model = ModelManager.ready
-        // Mid-conversation with the model, a follow-up like "continue" or "next" means "go on
-        // with that answer", not a phone command, and "no"/"thanks" are replies to it.
-        val inModelChat = model != null && exchanges.lastOrNull()?.fromModel == true
-        if (inModelChat && CommandParser.isFollowUp(asked)) return askModel(context, asked, model!!, after)
-        val calls = CommandParser.parseAll(asked)
-        calls.singleOrNull()?.takeIf { it.name == "web_search" }?.let { search ->
-            var query = search.args["query"] ?: asked
-            // "search it": the question asked before this one.
-            if (SearchHints.refersBack(query)) {
-                val previous = exchanges.lastOrNull { it.asked.isNotBlank() }?.asked
-                if (previous == null) {
-                    exchanges += Exchange(nextId++, asked, ToolResult.Failed("Search for what? Ask your question and I'll look it up."))
-                    persist()
-                    return after(false)
+        val recent = exchanges.takeLast(4)
+        val last = exchanges.lastOrNull()
+        val before = Router.Before(
+            lastCall = recent.lastOrNull { it.call != null }?.call,
+            lastIsCommand = last?.call != null,
+            lastModelText = last?.takeIf { it.fromModel }?.result?.text,
+            modelReady = model != null,
+        )
+        // Who handles it is decided in Router, the same way the model test scores it.
+        when (val route = Router.route(asked, before, ZonedDateTime.now(), DateFormat.is24HourFormat(context))) {
+            is Router.Route.Run -> runCalls(context, route.calls, asked, after = after)
+            is Router.Route.Search -> {
+                var query = route.query
+                // "search it": the question asked before this one.
+                if (route.refersBack) {
+                    val previous = exchanges.lastOrNull { it.asked.isNotBlank() }?.asked
+                    if (previous == null) {
+                        exchanges += Exchange(nextId++, asked, ToolResult.Failed("Search for what? Ask your question and I'll look it up."))
+                        persist()
+                        return after(false)
+                    }
+                    query = SearchHints.queryFor(previous)
                 }
-                query = SearchHints.queryFor(previous)
+                if (model != null) askModel(context, asked, model, after, search = query) else searchOnly(asked, query, after)
             }
-            return if (model != null) askModel(context, asked, model, after, search = query) else searchOnly(asked, query, after)
+            is Router.Route.Instant -> {
+                exchanges += Exchange(nextId++, asked, ToolResult.Done(route.text))
+                persist()
+                after(false)
+            }
+            is Router.Route.Chat -> {
+                exchanges += Exchange(nextId++, asked, ToolResult.Done(route.reply.text, closePanel = route.reply.close))
+                persist()
+                after(route.reply.close)
+            }
+            Router.Route.ModelFollowUp -> askModel(context, asked, model!!, after)
+            Router.Route.NoModel -> {
+                exchanges += Exchange(nextId++, asked, ToolResult.Failed(noModelYet()))
+                persist()
+                after(false)
+            }
+            is Router.Route.Model -> askModel(context, asked, model!!, after, search = route.presearch)
         }
-        if (calls.isNotEmpty()) {
-            return runCalls(context, calls, asked, after = after)
-        }
-        // Sums, conversions and the time elsewhere: answered on the spot, even mid-chat.
-        InstantAnswers.answer(asked, ZonedDateTime.now(), DateFormat.is24HourFormat(context))?.let { answer ->
-            exchanges += Exchange(nextId++, asked, ToolResult.Done(answer))
-            persist()
-            return after(false)
-        }
-        if (!inModelChat) SmallTalk.reply(asked)?.let { chat ->
-            exchanges += Exchange(nextId++, asked, ToolResult.Done(chat.text, closePanel = chat.close))
-            persist()
-            return after(chat.close)
-        }
-        if (model == null) {
-            exchanges += Exchange(nextId++, asked, ToolResult.Failed(noModelYet()))
-            persist()
-            return after(false)
-        }
-        // Plainly about now (news, scores, prices, who holds an office): search first rather than
-        // let the model guess from what it learned in training.
-        askModel(context, asked, model, after, search = if (SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null)
     }
 
     private var stopped = false
