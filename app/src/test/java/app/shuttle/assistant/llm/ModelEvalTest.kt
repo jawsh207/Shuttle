@@ -180,6 +180,12 @@ class ModelEvalTest {
             "%d tokens, %.1f s".format(list.sumOf { it.tokens } / list.size, list.sumOf { it.ms } / list.size / 1000)
         val tool = outcomes.filter { it.case.expected != null }
         val answer = outcomes.filter { it.case.expected == null }
+        // Replies to phone requests with no call that claim it was done: what the app's safety
+        // net (engine/ActionClaims.kt) replaces with an honest "I didn't manage that".
+        val noCall = tool.filter { it.got.isEmpty() }
+        val claims = noCall.filter { app.shuttle.assistant.engine.ActionClaims.misleading(GranitePrompt.visibleText(it.raw)) }
+        appendLine("Phone requests with no call: ${noCall.size}; of those, ${claims.size} claimed it was done and are replaced in the app.")
+        appendLine()
         appendLine("Average written per reply: phone requests ${cost(tool)}; plain questions ${cost(answer)}. " +
             "Cases that thought: ${outcomes.count { it.thought }}.")
         appendLine()

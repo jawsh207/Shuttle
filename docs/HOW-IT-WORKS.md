@@ -139,6 +139,11 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
 - **Phone actions report what really happened.** When the model asks for a phone tool, only
   the tool's own result is shown, never the model's words about it: those are written before
   anything runs, and could claim "Dark mode is off" when it wasn't.
+- **No pretending.** For a request that sounded like a phone command, if the model called no
+  tool but its reply says it did something ("Dark mode is now on.", "*(Reminder set)*",
+  "I'll call Dave for you." with no question after it), the reply is replaced by "I didn't
+  manage to do that on the phone. Try saying it another way…" (`engine/ActionClaims.kt`).
+  A reply that asks for a missing detail is kept.
 - **Tool calls are held to the real tools.** `llm/ToolGrammar.kt` turns the model's tool list
   into a llama.cpp grammar. Nothing is constrained while the model writes an answer, but once
   it writes `<tool_call>`, it can only write a tool it was given, that tool's parameter
@@ -345,6 +350,7 @@ timers are created in your own clock app, which rings them.
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
 | `llm/GranitePrompt.kt` | Granite's prompt format and tool-call reading |
+| `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
 | `eval/cases.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |

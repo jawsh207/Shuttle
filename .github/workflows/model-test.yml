@@ -24,16 +24,16 @@ on:
         required: false
         default: "0"
       think:
-        description: Let the model think before answering (off, on, low or auto)
+        description: Let the model think before answering (auto as in the app, off, low or on)
         required: false
-        default: "off"
+        default: "auto"
       limit:
         description: Only the first N cases (0 for all)
         required: false
         default: "0"
 
 concurrency:
-  group: model-test-${{ inputs.think || 'off' }}
+  group: model-test-${{ inputs.think || 'auto' }}
   cancel-in-progress: true
 
 jobs:
@@ -113,7 +113,7 @@ jobs:
           SHUTTLE_EVAL_URL: http://127.0.0.1:18080
           SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
           SHUTTLE_EVAL_MIN: ${{ inputs.minimum || '0' }}
-          SHUTTLE_EVAL_THINK: ${{ inputs.think || 'off' }}
+          SHUTTLE_EVAL_THINK: ${{ inputs.think || 'auto' }}
           SHUTTLE_EVAL_LIMIT: ${{ inputs.limit || '0' }}
         run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
 

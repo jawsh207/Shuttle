@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import app.shuttle.assistant.chats.ChatStore
+import app.shuttle.assistant.engine.ActionClaims
 import app.shuttle.assistant.engine.CONFIRMED
 import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.CONFIRMED
@@ -530,6 +531,13 @@ class AssistantViewModel : ViewModel() {
                     thinking = false
                     val actions = calls.filter { it.name != "web_search" }
                     if (actions.isEmpty()) {
+                        // It sounded like a phone command, nothing was called, yet the reply says
+                        // it was done (or is being done): don't show that as if it happened.
+                        if (think && !stopped && ActionClaims.misleading(text)) {
+                            replace(placeholderId) { it.copy(result = ToolResult.Failed(ActionClaims.INSTEAD), thinking = false) }
+                            persist()
+                            return@generate after(false)
+                        }
                         replace(placeholderId) {
                             it.copy(
                                 result = ToolResult.Done(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }, sources = sources),
