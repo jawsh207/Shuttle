@@ -14,6 +14,7 @@ import app.shuttle.assistant.engine.ActionClaims
 import app.shuttle.assistant.engine.Offers
 import app.shuttle.assistant.engine.Replies
 import app.shuttle.assistant.engine.CONFIRMED
+import app.shuttle.assistant.engine.ChatDigest
 import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.CONFIRMED
 import app.shuttle.assistant.engine.FollowUps
@@ -120,6 +121,9 @@ class AssistantViewModel : ViewModel() {
     /** Where the earlier chat sent to the model starts (an exchange id); see [conversation]. */
     private var historyFrom = 0
 
+    /** One line for each turn dropped from the model's view of this chat ([ChatDigest]). */
+    private val earlier = mutableListOf<String>()
+
     /**
      * Roughly 3,000 tokens of earlier chat: enough to follow up on a long answer, while leaving
      * room in the 8K context for instructions and the reply.
@@ -186,6 +190,7 @@ class AssistantViewModel : ViewModel() {
         leave()
         exchanges.clear()
         historyFrom = 0
+        earlier.clear()
         chatId = null
         awaitingSettings = false
     }
@@ -197,6 +202,7 @@ class AssistantViewModel : ViewModel() {
             exchanges.clear()
             exchanges.addAll(p.list)
             historyFrom = 0
+            earlier.clear()
             chatId = p.chatId
             created = p.created
             parked = null
@@ -205,6 +211,7 @@ class AssistantViewModel : ViewModel() {
         leave()
         exchanges.clear()
         historyFrom = 0
+        earlier.clear()
         chat.lines.forEach {
             exchanges += Exchange(nextId++, it.asked, resultOf(it), settled = true, fromModel = it.kind == ChatStore.Kind.MODEL)
         }
@@ -685,6 +692,8 @@ class AssistantViewModel : ViewModel() {
             var total = window.sumOf(::cost)
             var drop = 0
             while (drop < window.size - 1 && total > HISTORY_BUDGET / 2) total -= cost(window[drop++])
+            // What's dropped leaves a line each in the chat's record, so it isn't forgotten.
+            earlier += ChatDigest.lines(window.take(drop).map { ChatDigest.Turn(it.fullText ?: it.asked, answerOf(it)) })
             window = window.drop(drop)
             historyFrom = window.first().id
         }
@@ -703,6 +712,12 @@ class AssistantViewModel : ViewModel() {
         }
         // The prompt must start with the user.
         while (messages.firstOrNull()?.role == GranitePrompt.Role.ASSISTANT) messages.removeAt(0)
+        // The record of what was dropped leads the window. It only changes when more is
+        // dropped, so the start of the prompt (which the model keeps between questions) stays put.
+        val digest = ChatDigest.text(earlier)
+        if (digest.isNotEmpty() && messages.isNotEmpty()) {
+            messages[0] = messages[0].copy(content = digest + "\n\n" + messages[0].content)
+        }
         return messages
     }
 

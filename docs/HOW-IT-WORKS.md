@@ -197,7 +197,10 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   (it can't know it). It's told to treat the user as an adult and answer sensitive subjects (health, drugs, law, security, mature themes) frankly and specifically, without lecturing, and to decline only requests that would seriously help someone hurt people. Earlier turns of the chat go along as context: a window of up to roughly
   3,000 tokens whose start stays put; when it outgrows that, the oldest turns are dropped until
   it's down to half. Dropping one turn per question would change the start of every prompt and
-  make the model re-read the whole chat each time. The model
+  make the model re-read the whole chat each time. Dropped turns aren't forgotten entirely:
+  each leaves one line (the question and the first sentence of the answer) in a short record
+  of the earlier chat that leads the window (`engine/ChatDigest.kt`), built instantly without
+  the model; the newest lines are kept if it gets long. The model
   is told to treat short or vague messages as follow-ups and to build on its earlier
   answers when asked to continue, expand or change one. Only real answers are sent: Shuttle's
   own notes (errors, "Stopped.") are left out so the model doesn't repeat them.
@@ -362,6 +365,7 @@ timers are created in your own clock app, which rings them.
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
 | `llm/GranitePrompt.kt` | Granite's prompt format and tool-call reading |
+| `engine/ChatDigest.kt` | The short record of a long chat's turns the model no longer sees |
 | `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying |
