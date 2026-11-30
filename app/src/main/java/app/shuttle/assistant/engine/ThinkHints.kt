@@ -26,11 +26,18 @@ object ThinkHints {
         RegexOption.IGNORE_CASE,
     )
 
+    private val pointsBack = Regex(
+        "\\b(it|that|this|them|those|these|one|back|again|too|also|same|instead|undo|yes|yeah|yep|sure|ok|okay|please|no|nope|don't|do)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** [afterCommand]: the previous exchange in this chat was a phone action. */
     fun shouldThink(request: String, afterCommand: Boolean = false): Boolean {
         val t = request.trim()
         if (t.isEmpty()) return false
-        if (afterCommand && t.split(Regex("\\s+")).size <= 8) return true
+        // After a command, a short reply that points back at it ("turn it back", "same for
+        // that", "yes please") thinks; a fresh question that just happens to be short doesn't.
+        if (afterCommand && t.split(Regex("\\s+")).size <= 8 && pointsBack.containsMatchIn(t)) return true
         return words.containsMatchIn(t)
     }
 }

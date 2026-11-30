@@ -165,7 +165,13 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   it writes `<tool_call>`, it can only write a tool it was given, that tool's parameter
   names, and for fixed choices one of the allowed values ("dark_mode", "on"/"off"/"toggle"),
   and the reply ends after the last call. So it can't invent a tool or a setting, or leave a
-  call half-written.
+  call half-written. To keep this cheap on a phone, each word is picked first and only that
+  word is checked against the grammar; all ~100,000 possible tokens are checked only when the
+  grammar refuses it (`shuttle_llm.cpp`).
+- **Timing.** The test build (Shuttle Debug) shows under each model answer how many tokens it
+  read and wrote and how long each took, so slow answers can be measured on a real phone.
+  After an update changes the model's instructions, the first answer waits while they're read
+  afresh; it says "Getting ready after an update (only this once)…" instead of "Thinking…".
 - **The model test.** `eval/cases.tsv` lists requests that reach the model (unusual wordings,
   follow-ups like "turn it back on", questions that should be searched, questions that
   should just be answered) with the tool call each should make.
@@ -193,7 +199,8 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
 - **Talking to it.** `llm/GranitePrompt.kt` writes the conversation in Granite's own format
   (from its published chat template). Thinking is off for questions, so answers start straight
   away; requests that sound like phone commands (`engine/ThinkHints.kt`: a setting, app,
-  contact, alarm and so on, or a short follow-up right after a command) let the model think
+  contact, alarm and so on, or a short reply right after a command that points back to it,
+  like "turn it back" or "yes please") let the model think
   briefly first, because Granite 4.2 picks the right tool much more often when it does. The
   thinking isn't shown, a call it only mentions while thinking doesn't count, and the
   tool grammar waits for a call after the thinking ends and

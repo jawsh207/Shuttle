@@ -27,6 +27,9 @@ class ThinkHintsTest {
     fun shortFollowUpsAfterACommandThink() {
         assertTrue(ThinkHints.shouldThink("undo that", afterCommand = true))
         assertTrue(ThinkHints.shouldThink("same for that one", afterCommand = true))
+        assertTrue(ThinkHints.shouldThink("yes please", afterCommand = true))
         assertFalse(ThinkHints.shouldThink("thanks, who wrote hamlet", afterCommand = false))
+        // A short new question after a command answers straight away.
+        assertFalse(ThinkHints.shouldThink("who wrote hamlet", afterCommand = true))
     }
 }

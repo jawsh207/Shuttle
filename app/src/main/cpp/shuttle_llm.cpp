@@ -21,6 +21,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -40,7 +42,14 @@ struct Engine {
     std::vector<llama_token> cached;  // tokens currently held in the KV cache, in order
     int n_batch = 512;
     std::atomic<bool> abort{false};   // set by nativeCancel from the UI thread
+    // The last reply's timing, for the debug build's readout: tokens read and the time taken,
+    // tokens written and the time taken.
+    long stats[4] = {0, 0, 0, 0};
 };
+
+static long now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 // Checked by llama.cpp during every computation, so Stop works even while a long prompt is
 // still being read, not only between words of the reply.
@@ -164,7 +173,13 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
     if (keep == tokens.size()) --keep;
     llama_memory_seq_rm(llama_get_memory(e->ctx), 0, static_cast<llama_pos>(keep), -1);
     e->cached.assign(tokens.begin(), tokens.begin() + static_cast<long>(keep));
-    if (!feed(*e, tokens, keep)) {
+    const long read_start = now_ms();
+    e->stats[0] = static_cast<long>(tokens.size() - keep);
+    e->stats[2] = 0;
+    e->stats[3] = 0;
+    const bool fed = feed(*e, tokens, keep);
+    e->stats[1] = now_ms() - read_start;
+    if (!fed) {
         // A stopped or failed read leaves the cache half-written: start clean next time.
         e->cached.clear();
         llama_memory_clear(llama_get_memory(e->ctx), true);
@@ -173,9 +188,13 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
     e->cached = tokens;
 
     llama_sampler * smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    // The tool grammar comes first, so every other sampler only ever sees tokens it allows.
-    // It's lazy: nothing is constrained until the model writes "<tool_call>", so ordinary
-    // answers are untouched. A grammar that fails to parse is skipped rather than fatal.
+    // The tool grammar is kept apart from the chain. It's lazy: nothing is constrained until the
+    // model writes "<tool_call>", so ordinary answers are untouched. Once it is, checking every
+    // one of the ~100,000 possible tokens against it for each word is slow on a phone, so the
+    // word is picked first and only checked; only if the grammar refuses it are all tokens
+    // checked and the word picked again (as llama.cpp's own tools do). A grammar that fails
+    // to parse is skipped rather than fatal.
+    llama_sampler * grammar = nullptr;
     const char * cgrammar = jgrammar ? env->GetStringUTFChars(jgrammar, nullptr) : nullptr;
     if (cgrammar && cgrammar[0] != '\0' && max_tokens > 0) {
         // Granite has "<tool_call>" as one token of its own: trigger on that token when it is,
@@ -191,7 +210,7 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
             ? llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", nullptr, 0, ids, 1)
             : llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", patterns, 1, nullptr, 0);
         if (ctrigger) env->ReleaseStringUTFChars(jtrigger, ctrigger);
-        if (g) llama_sampler_chain_add(smpl, g);
+        grammar = g;
     }
     if (cgrammar) env->ReleaseStringUTFChars(jgrammar, cgrammar);
     if (temperature <= 0.0f) {
@@ -207,14 +226,45 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
 
+    const int n_vocab = llama_vocab_n_tokens(e->vocab);
+    std::vector<llama_token_data> cur(static_cast<size_t>(n_vocab));
+    auto pick = [&]() -> llama_token {
+        const float * logits = llama_get_logits_ith(e->ctx, -1);
+        auto fill = [&]() {
+            for (int t = 0; t < n_vocab; ++t) cur[static_cast<size_t>(t)] = { t, logits[t], 0.0f };
+        };
+        fill();
+        llama_token_data_array all = { cur.data(), cur.size(), -1, false };
+        llama_sampler_apply(smpl, &all);
+        llama_token tok = all.data[all.selected].id;
+        if (grammar) {
+            llama_token_data one = { tok, 1.0f, 0.0f };
+            llama_token_data_array single = { &one, 1, -1, false };
+            llama_sampler_apply(grammar, &single);
+            if (std::isinf(single.data[0].logit) && single.data[0].logit < 0) {
+                fill();
+                llama_token_data_array allowed = { cur.data(), cur.size(), -1, false };
+                llama_sampler_apply(grammar, &allowed);
+                llama_sampler_apply(smpl, &allowed);
+                tok = allowed.data[allowed.selected].id;
+            }
+            llama_sampler_accept(grammar, tok);
+        }
+        llama_sampler_accept(smpl, tok);
+        return tok;
+    };
+
     std::string pending;
     int result = 0;
+    const long write_start = now_ms();
     for (int i = 0; i < max_tokens; ++i) {
         if (e->abort) {
             result = -4;
             break;
         }
-        const llama_token tok = llama_sampler_sample(smpl, e->ctx, -1);
+        const llama_token tok = pick();
+        e->stats[2] = i + 1;
+        e->stats[3] = now_ms() - write_start;
         if (llama_vocab_is_eog(e->vocab, tok)) break;
 
         char buf[256];
@@ -247,6 +297,7 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
         }
     }
     llama_sampler_free(smpl);
+    if (grammar) llama_sampler_free(grammar);
     return result;
 }
 
@@ -299,6 +350,18 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeFree(JNIEnv *, jobject, jlong h
     if (e->ctx) llama_free(e->ctx);
     if (e->model) llama_model_free(e->model);
     delete e;
+}
+
+// The last reply's timing: tokens read, ms reading, tokens written, ms writing.
+JNIEXPORT jlongArray JNICALL
+Java_app_shuttle_assistant_llm_LlamaEngine_nativeStats(JNIEnv * env, jobject, jlong handle) {
+    auto * e = reinterpret_cast<Engine *>(handle);
+    jlongArray out = env->NewLongArray(4);
+    if (e) {
+        jlong values[4] = { e->stats[0], e->stats[1], e->stats[2], e->stats[3] };
+        env->SetLongArrayRegion(out, 0, 4, values);
+    }
+    return out;
 }
 
 }  // extern "C"

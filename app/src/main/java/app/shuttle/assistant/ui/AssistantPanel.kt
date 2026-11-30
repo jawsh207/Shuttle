@@ -315,6 +315,10 @@ private fun ResultCard(
             if (result is ToolResult.Done && result.text.isNotBlank() && !exchange.thinking) {
                 AnswerActions(result.text, reading, onRead)
             }
+            // The test build shows how long the model took, so slow answers can be measured.
+            if (exchange.timing != null && LocalContext.current.packageName.endsWith(".debug")) {
+                Text(exchange.timing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (!exchange.settled && !exchange.thinking) {
                 when (result) {
                     is ToolResult.Confirm -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

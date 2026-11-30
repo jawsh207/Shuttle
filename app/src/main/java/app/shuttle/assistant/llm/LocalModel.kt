@@ -30,7 +30,8 @@ object LocalModel {
         data class Status(val text: String) : Event
         /** The visible reply so far (already cleaned of tool-call markup by the caller). */
         data class Text(val raw: String) : Event
-        data class Finished(val raw: String) : Event
+        /** [timing]: how long reading and writing took, for the debug build's readout. */
+        data class Finished(val raw: String, val timing: String? = null) : Event
         data class Failed(val message: String) : Event
     }
 
@@ -80,8 +81,10 @@ object LocalModel {
         worker.execute {
             try {
                 if (!ensureLoaded(file) || prefix.isEmpty()) return@execute
+                gettingReady = stateFile(file)?.exists() == false
                 // Cheap when the state was restored: everything but the last token is reused.
                 val code = LlamaEngine.nativeGenerate(handle, prefix, 0, 0f, "", "") { false }
+                gettingReady = false
                 val state = stateFile(file)
                 if (code == 0 && state != null && !state.exists()) {
                     state.parentFile?.mkdirs()
@@ -92,6 +95,7 @@ object LocalModel {
             } catch (_: Throwable) {
                 // A failed warm-up just means the first request does the work instead.
             } finally {
+                gettingReady = false
                 main.postDelayed(unload, IDLE_UNLOAD_MS)
             }
         }
@@ -123,6 +127,9 @@ object LocalModel {
     ) {
         main.removeCallbacks(unload)
         cancelled = false
+        // Asked while the instructions are being read afresh (once after each update, which
+        // takes a while on a phone): say so, rather than a long unexplained "Thinking…".
+        if (gettingReady) post(onEvent, Event.Status("Getting ready after an update (only this once)…"))
         worker.execute {
             try {
                 if (cancelled) {
@@ -151,8 +158,9 @@ object LocalModel {
                     }
                     !cancelled && !shouldStop(out.toString())
                 }
+                val timing = runCatching { timingOf(LlamaEngine.nativeStats(handle), thinking) }.getOrNull()
                 when (code) {
-                    0, -4 -> post(onEvent, Event.Finished(out.toString()))
+                    0, -4 -> post(onEvent, Event.Finished(out.toString(), timing))
                     -2 -> post(onEvent, Event.Failed("This chat is too long for the model. Start a new chat to keep going."))
                     else -> post(onEvent, Event.Failed("The model stopped unexpectedly (code $code)."))
                 }
@@ -163,6 +171,20 @@ object LocalModel {
             }
         }
     }
+
+    /** "Read 412 tokens in 3.1 s · wrote 86 in 9.4 s (9.1/s), thinking first". */
+    private fun timingOf(stats: LongArray, thinking: Boolean): String? {
+        if (stats.size < 4) return null
+        val (read, readMs, wrote, wroteMs) = stats.toList()
+        val rate = if (wroteMs > 0) wrote * 1000.0 / wroteMs else 0.0
+        return String.format(
+            java.util.Locale.US, "Read %d tokens in %.1f s · wrote %d in %.1f s (%.1f/s)%s",
+            read, readMs / 1000.0, wrote, wroteMs / 1000.0, rate, if (thinking) ", thinking first" else "",
+        )
+    }
+
+    /** Reading the instructions afresh (after an update): the first answer waits for it. */
+    @Volatile private var gettingReady = false
 
     private fun post(onEvent: (Event) -> Unit, event: Event) = main.post { onEvent(event) }
 

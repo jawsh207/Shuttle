@@ -91,6 +91,8 @@ class AssistantViewModel : ViewModel() {
         val fullText: String? = null,
         /** The phone command that gave this result, for follow-ups like "turn it off" (this session only). */
         val call: ToolCall? = null,
+        /** How long the model took ("Read 412 tokens in 3.1 s · …"), shown in the debug build only. */
+        val timing: String? = null,
     )
 
     /** True while the model is writing; new requests wait (or the user stops it). */
@@ -557,7 +559,7 @@ class AssistantViewModel : ViewModel() {
                         // It sounded like a phone command, nothing was called, yet the reply says
                         // it was done (or is being done): don't show that as if it happened.
                         if (think && !stopped && ActionClaims.misleading(text)) {
-                            replace(placeholderId) { it.copy(result = ToolResult.Failed(ActionClaims.INSTEAD), thinking = false) }
+                            replace(placeholderId) { it.copy(result = ToolResult.Failed(ActionClaims.INSTEAD), thinking = false, timing = event.timing) }
                             persist()
                             return@generate after(false)
                         }
@@ -566,6 +568,7 @@ class AssistantViewModel : ViewModel() {
                                 result = ToolResult.Done(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }, sources = sources),
                                 thinking = false,
                                 fromModel = text.isNotBlank(),
+                                timing = event.timing,
                             )
                         }
                         persist()
