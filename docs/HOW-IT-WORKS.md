@@ -137,7 +137,10 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
 - **Answers carry on.** An answer keeps being written if you switch to another chat or close
   the app. The chat you left is set aside, saved, and its answer goes into it as it's written;
   opening it again shows it as it is, and it's saved again when the answer is done. Closing the
-  app mid-answer reopens that chat. While the model is writing, `llm/AnswerService.kt` shows a
+  app mid-answer reopens that chat. The swipe-up panel works the same way: closing it
+  mid-answer doesn't stop the answer, opening the panel again within 15 minutes shows it, and
+  panel conversations with an answer in them are saved to the chat list (when saving is on),
+  so an answer finished unseen can be read there. Quick commands from the panel aren't saved. While the model is writing, `llm/AnswerService.kt` shows a
   quiet "Shuttle is answering…" notification (a short foreground service on Android 14+), so
   Android doesn't stop a closed app's work. One answer is written at a time: asking the model
   something else meanwhile says it's still finishing the other one.

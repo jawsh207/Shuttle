@@ -70,8 +70,7 @@ class MainActivity : ComponentActivity() {
         vm.attach(this, store) { chatPrefs.saveChats }
         // Each launch starts a new chat, unless an answer is still being written: then it's
         // shown where it was left.
-        if (savedInstanceState == null && !vm.thinking && !vm.keepOnReturn) vm.newChat()
-        vm.keepOnReturn = false
+        if (savedInstanceState == null && vm.startFresh()) vm.newChat()
         // Shared from another app ("Share › Shuttle"): offer to summarize, explain or translate it.
         if (savedInstanceState == null) takeShared(intent)
         val session = VoiceSession(this).also { voice = it }
@@ -121,7 +120,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (vm.thinking) vm.keepOnReturn = true
+        if (!isChangingConfigurations) vm.screenClosed()
         voice?.close()
         voice = null
         super.onDestroy()
@@ -133,5 +132,8 @@ class MainActivity : ComponentActivity() {
  * long as its screen is open: closing the app doesn't drop an answer that's being written.
  */
 object ChatHost : ViewModelStoreOwner {
+    /** The swipe-up panel's conversation, kept apart from the full-screen chat's. */
+    const val PANEL = "panel"
+
     override val viewModelStore = ViewModelStore()
 }

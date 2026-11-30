@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +28,9 @@ import app.shuttle.assistant.llm.LocalModel
 import app.shuttle.assistant.llm.ModelManager
 import app.shuttle.assistant.llm.ModelPrompts
 import app.shuttle.assistant.tools.DeviceTools
+import app.shuttle.assistant.ChatHost
+import app.shuttle.assistant.chats.ChatPrefs
+import app.shuttle.assistant.chats.ChatStore
 import app.shuttle.assistant.ui.AssistantPanel
 import app.shuttle.assistant.ui.AssistantViewModel
 import app.shuttle.assistant.ui.theme.ShuttleTheme
@@ -48,12 +51,16 @@ import java.io.File
  * Voice goes through the phone's own speech recogniser and text-to-speech engine
  * ([VoiceSession]); with the default settings the panel starts listening as it opens.
  *
- * Tapping the dimmed area or pressing back closes it. The conversation survives rotation but
- * starts fresh each time the panel is opened.
+ * Tapping the dimmed area or pressing back closes it. Each opening starts a new conversation,
+ * except when the panel was closed while an answer was being written: the answer carries on
+ * (the conversation lives in [ChatHost], with the "Shuttle is answering…" notification keeping
+ * it running), and opening the panel again within 15 minutes shows it. Panel conversations
+ * with an answer in them are saved to the chat list (when saving chats is on), so an answer
+ * that finished unseen can be read there; quick commands aren't saved.
  */
 class AssistActivity : ComponentActivity() {
 
-    private val vm: AssistantViewModel by viewModels()
+    private val vm: AssistantViewModel by lazy { ViewModelProvider(ChatHost)[ChatHost.PANEL, AssistantViewModel::class.java] }
     private var voice: VoiceSession? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +71,8 @@ class AssistActivity : ComponentActivity() {
         // Load the model and read its instructions now, so the first question is quick.
         LocalModel.configure(ModelPrompts.prefix(), File(filesDir, "model-state"), ModelPrompts.grammar)
         ModelManager.ready?.let { LocalModel.prepareAfterFirstFrame(it.file) }
+        vm.attach(this, ChatStore(File(filesDir, "chats")), onlyWithAnswers = true) { ChatPrefs(applicationContext).saveChats }
+        if (savedInstanceState == null && vm.startFresh()) vm.newChat()
         val prefs = VoicePrefs(this)
         val session = VoiceSession(this).also { voice = it }
         // Listen on open only for a fresh panel, not when it's recreated after rotation.
@@ -113,6 +122,7 @@ class AssistActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (!isChangingConfigurations) vm.screenClosed()
         voice?.close()
         voice = null
         super.onDestroy()

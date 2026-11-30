@@ -100,7 +100,7 @@ class AssistantViewModel : ViewModel() {
         private set(value) {
             if (value == thinkingState) return
             thinkingState = value
-            appContext?.let { if (value) AnswerService.start(it) else AnswerService.stop(it) }
+            appContext?.let { if (value) AnswerService.start(it, this) else AnswerService.stop(it, this) }
         }
     private var thinkingState by mutableStateOf(false)
 
@@ -144,8 +144,12 @@ class AssistantViewModel : ViewModel() {
 
     private var appContext: Context? = null
 
-    fun attach(context: Context, store: ChatStore, shouldSave: () -> Boolean) {
+    /** The panel keeps only conversations with an answer in them, not quick commands. */
+    private var onlyWithAnswers = false
+
+    fun attach(context: Context, store: ChatStore, onlyWithAnswers: Boolean = false, shouldSave: () -> Boolean) {
         appContext = context.applicationContext
+        this.onlyWithAnswers = onlyWithAnswers
         this.store = store
         this.shouldSave = shouldSave
     }
@@ -160,8 +164,22 @@ class AssistantViewModel : ViewModel() {
         }
     }
 
-    /** Set when the app was closed mid-answer, so reopening it shows that chat, not a new one. */
-    var keepOnReturn = false
+    private var closedMidAnswerAt = 0L
+
+    /** The screen showing this conversation is going away (not just rotating). */
+    fun screenClosed() {
+        if (thinking) closedMidAnswerAt = System.currentTimeMillis()
+    }
+
+    /**
+     * Whether a newly opened screen starts a new chat. Not when it was closed mid-answer in the
+     * last 15 minutes: then the answer is shown where it was left, finished or still coming.
+     */
+    fun startFresh(): Boolean {
+        val keep = thinking || (closedMidAnswerAt > 0 && System.currentTimeMillis() - closedMidAnswerAt < 15 * 60_000L)
+        closedMidAnswerAt = 0
+        return !keep
+    }
 
     /** Leaves the current chat (already saved) and starts an empty one. */
     fun newChat() {
@@ -218,6 +236,7 @@ class AssistantViewModel : ViewModel() {
     private fun save(id: String, created: Long, list: List<Exchange>) {
         val s = store ?: return
         if (!shouldSave() || list.isEmpty()) return
+        if (onlyWithAnswers && list.none { it.fromModel || it.thinking }) return
         val lines = list.filter { !it.thinking }.map {
             ChatStore.Line(it.asked, if (it.fromModel) ChatStore.Kind.MODEL else kindOf(it.result), it.result.text)
         }

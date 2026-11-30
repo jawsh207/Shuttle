@@ -58,12 +58,18 @@ class AnswerService : Service() {
         private const val CHANNEL = "answering"
         private const val ID = 7
 
-        fun start(context: Context) {
-            runCatching { context.startForegroundService(Intent(context, AnswerService::class.java)) }
+        // The full-screen chat and the panel can each be answering; the notification stays
+        // until both are done.
+        private val answering = mutableSetOf<Any>()
+
+        fun start(context: Context, owner: Any) {
+            val first = synchronized(answering) { answering.add(owner) && answering.size == 1 }
+            if (first) runCatching { context.startForegroundService(Intent(context, AnswerService::class.java)) }
         }
 
-        fun stop(context: Context) {
-            runCatching { context.stopService(Intent(context, AnswerService::class.java)) }
+        fun stop(context: Context, owner: Any) {
+            val last = synchronized(answering) { answering.remove(owner) && answering.isEmpty() }
+            if (last) runCatching { context.stopService(Intent(context, AnswerService::class.java)) }
         }
     }
 }

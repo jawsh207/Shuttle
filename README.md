@@ -26,7 +26,9 @@ delete it (after confirming, with Undo). **New chat** is at the top of that list
 starts one straight away. Each time you open Shuttle from the launcher, it starts a new chat.
 
 Reopened chats are read-only history for anything that was waiting on you: an old "Send?" card
-can't send. Quick commands from the assist panel aren't saved. Settings › Chats turns saving
+can't send. From the assist panel, only conversations with an answer in them are saved, not
+quick commands. Closing the panel (or the app) while an answer is being written doesn't stop
+it: it finishes, is saved, and shows if you open the panel again within 15 minutes. Settings › Chats turns saving
 off and deletes every saved chat.
 
 ## What it does today
