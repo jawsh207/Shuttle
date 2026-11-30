@@ -19,6 +19,7 @@ import app.shuttle.assistant.engine.Memory
 import app.shuttle.assistant.engine.Routines
 import app.shuttle.assistant.engine.SearchHints
 import app.shuttle.assistant.engine.SmallTalk
+import app.shuttle.assistant.engine.ThinkHints
 import app.shuttle.assistant.engine.Source
 import app.shuttle.assistant.engine.ToolCall
 import app.shuttle.assistant.engine.ToolResult
@@ -479,14 +480,26 @@ class AssistantViewModel : ViewModel() {
         sources: List<Source>,
         after: (Boolean) -> Unit,
     ) {
-        val prompt = GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(memory = Memory.forModel(MemoryStore.facts(context))))
+        // Phone commands the quick rules missed get a moment of thought first: the model picks
+        // the right tool far more often that way. Answers to search results don't need it.
+        val think = round == 0 && ThinkHints.shouldThink(asked, afterCommand = lastWasCommand(placeholderId))
+        val mode = if (think) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
+        val prompt = GranitePrompt.build(
+            ModelPrompts.system(), ModelPrompts.tools, messages,
+            note = ModelPrompts.note(memory = Memory.forModel(MemoryStore.facts(context))), think = mode,
+        )
         // Before searching, an answer stays hidden until its first sentence is written: one that
         // turns out to be "I don't have real-time information…" is stopped there and replaced by
         // a search, without ever showing.
         val mayDefer = round == 0
         var showing = !mayDefer
         val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw)) }
-        LocalModel.generate(model.file, prompt, shouldStop = stopForSearch) { event ->
+        val thinking = mode != GranitePrompt.Think.OFF
+        LocalModel.generate(
+            model.file, prompt,
+            maxTokens = if (thinking) 1024 + ModelPrompts.THINKING_BUDGET else 1024,
+            shouldStop = stopForSearch, thinking = thinking,
+        ) { event ->
             when (event) {
                 is LocalModel.Event.Status -> replace(placeholderId) { it.copy(status = if (round > 0) "Reading the results…" else event.text) }
                 is LocalModel.Event.Text -> {
@@ -706,6 +719,13 @@ class AssistantViewModel : ViewModel() {
             }
         }
         step(0)
+    }
+
+    /** Whether the exchange before [id] in its chat ran a phone tool ("turn it back on" follows it). */
+    private fun lastWasCommand(id: Int): Boolean {
+        val list = listOf(id)
+        val i = list.indexOfFirst { it.id == id }
+        return i > 0 && list[i - 1].call != null
     }
 
     private fun replace(id: Int, change: (Exchange) -> Exchange) {

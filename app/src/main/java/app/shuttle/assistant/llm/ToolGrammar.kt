@@ -21,6 +21,12 @@ object ToolGrammar {
     /** What the native side watches for before the grammar applies. */
     const val TRIGGER = "<tool_call>"
 
+    /**
+     * With thinking on: a regex for a call after the thinking ends; its group is where the
+     * grammar starts. A call the model only mentions while thinking doesn't trigger it.
+     */
+    const val AFTER_THINKING = "</think>[\\s\\S]*?(<tool_call>)"
+
     fun of(specs: List<ToolSpec>): String = buildString {
         appendLine("root ::= block (ws block)* ws")
         appendLine("block ::= \"<tool_call>\" ws call ws \"</tool_call>\"")

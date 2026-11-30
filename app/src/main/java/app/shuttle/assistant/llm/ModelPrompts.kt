@@ -96,6 +96,15 @@ object ModelPrompts {
 
     val tools: List<String> = specs.map(ToolSchemas::toolJson)
 
+    /**
+     * How much the model thinks before a request that sounds like a phone command
+     * (`engine/ThinkHints.kt`); chosen by the model test (eval/).
+     */
+    val COMMAND_THINKING = GranitePrompt.Think.LOW
+
+    /** Extra tokens allowed for thinking, on top of the answer's own. */
+    const val THINKING_BUDGET = 768
+
     /** Holds the model to these same tools once it starts a call. */
     val grammar: String by lazy { ToolGrammar.of(specs) }
 

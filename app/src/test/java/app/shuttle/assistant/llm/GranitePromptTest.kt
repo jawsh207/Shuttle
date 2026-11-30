@@ -58,4 +58,18 @@ class GranitePromptTest {
         assertEquals("Rayleigh scattering.", GranitePrompt.visibleText("Stopped.\n</think> Rayleigh scattering."))
         assertEquals("Answer", GranitePrompt.visibleText("</think>\n\nAnswer"))
     }
+
+    @Test
+    fun thinkingModes() {
+        val m = listOf(GranitePrompt.Message(GranitePrompt.Role.USER, "dim it"))
+        val off = GranitePrompt.build("S", emptyList(), m)
+        assertTrue(off.endsWith("<|im_start|>assistant\n<think></think>"))
+        val low = GranitePrompt.build("S", emptyList(), m, think = GranitePrompt.Think.LOW)
+        assertTrue(low.contains("dim it\n\n{reasoning effort: low}<|im_end|>"))
+        assertTrue(low.endsWith("<|im_start|>assistant\n<think>\n"))
+        // A call written while thinking doesn't count; the one after does.
+        val reply = "<think>\nmaybe <tool_call><function=wifi></function></tool_call>\n</think>\n<tool_call>\n<function=media>\n</function>\n</tool_call>"
+        assertEquals(listOf(ToolCall("media")), GranitePrompt.toolCalls(reply))
+        assertEquals(emptyList<ToolCall>(), GranitePrompt.toolCalls("<think>\n<tool_call><function=wifi></function></tool_call>"))
+    }
 }

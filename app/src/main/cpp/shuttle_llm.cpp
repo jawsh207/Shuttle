@@ -135,7 +135,7 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jst
 // -1 tokenizing failed, -2 prompt too long for the context, -3 model failure.
 JNIEXPORT jint JNICALL
 Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint max_tokens, jfloat temperature, jstring jgrammar, jobject callback) {
+        JNIEnv * env, jobject, jlong handle, jstring jprompt, jint max_tokens, jfloat temperature, jstring jgrammar, jstring jtrigger, jobject callback) {
     auto * e = reinterpret_cast<Engine *>(handle);
     if (!e) return -3;
     e->abort = false;
@@ -183,10 +183,14 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
         const char * trigger = "<tool_call>";
         llama_token ids[4];
         const int n_ids = llama_tokenize(e->vocab, trigger, static_cast<int32_t>(strlen(trigger)), ids, 4, false, true);
-        const char * patterns[] = { trigger };
-        llama_sampler * g = n_ids == 1
+        // A pattern from Kotlin (thinking on: only a call after "</think>") replaces both.
+        const char * ctrigger = jtrigger ? env->GetStringUTFChars(jtrigger, nullptr) : nullptr;
+        const bool custom = ctrigger && ctrigger[0] != '\0';
+        const char * patterns[] = { custom ? ctrigger : trigger };
+        llama_sampler * g = (n_ids == 1 && !custom)
             ? llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", nullptr, 0, ids, 1)
             : llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", patterns, 1, nullptr, 0);
+        if (ctrigger) env->ReleaseStringUTFChars(jtrigger, ctrigger);
         if (g) llama_sampler_chain_add(smpl, g);
     }
     if (cgrammar) env->ReleaseStringUTFChars(jgrammar, cgrammar);

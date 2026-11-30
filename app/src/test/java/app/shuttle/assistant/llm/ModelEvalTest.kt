@@ -27,7 +27,8 @@ import java.time.LocalDate
 class ModelEvalTest {
 
     private data class Case(val section: String, val request: String, val expected: List<ToolCall>?, val earlier: List<String>)
-    private data class Outcome(val case: Case, val ok: Boolean, val got: List<ToolCall>, val raw: String)
+    private data class Outcome(val case: Case, val ok: Boolean, val got: List<ToolCall>, val raw: String, val tokens: Int, val ms: Double, val thought: Boolean)
+    private data class Reply(val text: String, val tokens: Int, val ms: Double)
 
     @Test
     fun model() {
@@ -38,15 +39,17 @@ class ModelEvalTest {
         val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
         report.parentFile?.mkdirs()
         val outcomes = cases.map { c ->
-            val raw = try {
-                complete(url!!, prompt(c))
+            val think = thinkFor(c)
+            val reply = try {
+                complete(url!!, prompt(c, think), think)
             } catch (e: Exception) {
                 // The server refused the request: say why on the run's page, not just here.
                 report.writeText("# Model test\n\nThe model server refused a request:\n\n```\n${e.message}\n```\n")
                 throw e
             }
+            val raw = reply.text
             val got = GranitePrompt.toolCalls(raw).mapNotNull(ModelPrompts::sanitize)
-            Outcome(c, matches(c.expected, got), got, raw)
+            Outcome(c, matches(c.expected, got), got, raw, reply.tokens, reply.ms, think != GranitePrompt.Think.OFF)
         }
         val passed = outcomes.count { it.ok }
         val share = passed.toDouble() / outcomes.size
@@ -81,11 +84,24 @@ class ModelEvalTest {
         return ToolCall(name, args)
     }
 
-    private fun prompt(c: Case): String {
+    /**
+     * SHUTTLE_EVAL_THINK: off (default), low or full for every case, or auto for what the app
+     * does (think only when [ThinkHints] says so, at [ModelPrompts.COMMAND_THINKING]).
+     */
+    private val mode = System.getenv("SHUTTLE_EVAL_THINK")?.lowercase() ?: "off"
+
+    private fun thinkFor(c: Case): GranitePrompt.Think = when (mode) {
+        "low" -> GranitePrompt.Think.LOW
+        "on", "full" -> GranitePrompt.Think.FULL
+        "auto" -> if (app.shuttle.assistant.engine.ThinkHints.shouldThink(c.request, afterCommand = c.earlier.isNotEmpty())) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
+        else -> GranitePrompt.Think.OFF
+    }
+
+    private fun prompt(c: Case, think: GranitePrompt.Think): String {
         val messages = c.earlier.mapIndexed { i, text ->
             GranitePrompt.Message(if (i % 2 == 0) GranitePrompt.Role.USER else GranitePrompt.Role.ASSISTANT, text)
         } + GranitePrompt.Message(GranitePrompt.Role.USER, c.request)
-        return GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)))
+        return GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
     }
 
     private fun matches(expected: List<ToolCall>?, got: List<ToolCall>): Boolean {
@@ -103,15 +119,19 @@ class ModelEvalTest {
         }
     }
 
-    private fun complete(url: String, prompt: String): String {
+    private fun complete(url: String, prompt: String, think: GranitePrompt.Think): Reply {
+        val thinking = think != GranitePrompt.Think.OFF
         val body = buildString {
             append("{\"prompt\":").append(quote(prompt))
-            append(",\"n_predict\":96,\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
+            append(",\"n_predict\":").append(if (thinking) 96 + ModelPrompts.THINKING_BUDGET else 96)
+            append(",\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
             append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":7,\"cache_prompt\":true")
             append(",\"grammar\":").append(quote(ModelPrompts.grammar))
             // "<tool_call>" is a single token in Granite: the server wants it marked as kept.
             append(",\"preserved_tokens\":[").append(quote(ToolGrammar.TRIGGER)).append("]")
-            append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":1,\"value\":").append(quote(ToolGrammar.TRIGGER)).append("}]}")
+            // Thinking: only a call after "</think>" starts the grammar (a pattern trigger, type 2).
+            if (thinking) append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":2,\"value\":").append(quote(ToolGrammar.AFTER_THINKING)).append("}]}")
+            else append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":1,\"value\":").append(quote(ToolGrammar.TRIGGER)).append("}]}")
         }
         val conn = URI(url.trimEnd('/') + "/completion").toURL().openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
@@ -122,7 +142,14 @@ class ModelEvalTest {
         conn.outputStream.use { it.write(body.toByteArray()) }
         val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().readText()
         check(conn.responseCode in 200..299) { "Server said ${conn.responseCode}: ${text.take(2000)}" }
-        return Json.parse(text).field("content") as? String ?: ""
+        val json = Json.parse(text)
+        val content = json.field("content") as? String ?: ""
+        val timings = json.field("timings")
+        return Reply(
+            (if (thinking) "<think>\n" else "") + content,
+            (timings.field("predicted_n") as? Double)?.toInt() ?: 0,
+            (timings.field("predicted_ms") as? Double) ?: 0.0,
+        )
     }
 
     private fun quote(s: String) = buildString {
@@ -145,7 +172,16 @@ class ModelEvalTest {
         val passed = outcomes.count { it.ok }
         appendLine("# Model test")
         appendLine()
-        appendLine("**$passed of ${outcomes.size} passed (${passed * 100 / outcomes.size}%).**")
+        appendLine("Thinking: **$mode**. **$passed of ${outcomes.size} passed (${passed * 100 / outcomes.size}%).**")
+        appendLine()
+        // How long replies took to write here, to judge what thinking costs. (The phone writes
+        // more slowly than this machine, but the token counts carry over.)
+        fun cost(list: List<Outcome>) = if (list.isEmpty()) "-" else
+            "%d tokens, %.1f s".format(list.sumOf { it.tokens } / list.size, list.sumOf { it.ms } / list.size / 1000)
+        val tool = outcomes.filter { it.case.expected != null }
+        val answer = outcomes.filter { it.case.expected == null }
+        appendLine("Average written per reply: phone requests ${cost(tool)}; plain questions ${cost(answer)}. " +
+            "Cases that thought: ${outcomes.count { it.thought }}.")
         appendLine()
         appendLine("| Section | Passed |")
         appendLine("| --- | --- |")

@@ -165,7 +165,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   `models/manifest.json` or it's deleted. The app checks that manifest on GitHub for a newer
   model and offers it in Settings; a copy of the current choice is built in (`llm/ModelSpec.kt`).
 - **Talking to it.** `llm/GranitePrompt.kt` writes the conversation in Granite's own format
-  (from its published chat template, with thinking off so answers start straight away) and
+  (from its published chat template). Thinking is off for questions, so answers start straight
+  away; requests that sound like phone commands (`engine/ThinkHints.kt`: a setting, app,
+  contact, alarm and so on, or a short follow-up right after a command) let the model think
+  briefly first, because Granite 4.2 picks the right tool much more often when it does. The
+  thinking isn't shown, a call it only mentions while thinking doesn't count, and the
+  tool grammar waits for a call after the thinking ends and
   reads tool calls out of the reply, hiding any stray thinking markers. `llm/ModelPrompts.kt`
   holds the instructions it's given: a general assistant first (questions, explanations,
   recipes, advice), starting with the answer and matching its length to the question, light
@@ -340,6 +345,7 @@ timers are created in your own clock app, which rings them.
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
 | `llm/GranitePrompt.kt` | Granite's prompt format and tool-call reading |
+| `engine/ThinkHints.kt` | Which requests the model thinks about before replying |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
 | `eval/cases.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |
 | `llm/ModelPrompts.kt` | The model's instructions, its tools, and the argument safety check |

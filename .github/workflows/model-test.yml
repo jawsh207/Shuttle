@@ -33,7 +33,7 @@ on:
         default: "0"
 
 concurrency:
-  group: model-test
+  group: model-test-${{ inputs.think || 'off' }}
   cancel-in-progress: true
 
 jobs:

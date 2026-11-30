@@ -40,7 +40,16 @@ object GranitePrompt {
      * short extra system message placed after the shared start (the template allows system
      * messages there).
      */
-    fun build(system: String, tools: List<String>, messages: List<Message>, note: String = ""): String = buildString {
+    /**
+     * Whether the model thinks before replying. Granite 4.2 is trained to reason about which
+     * tool to call before calling it; OFF skips that for speed, LOW asks for brief reasoning
+     * (the template's "{reasoning effort: low}" note on the last user message), FULL lets it
+     * think as long as it likes.
+     */
+    enum class Think { OFF, LOW, FULL }
+
+    fun build(system: String, tools: List<String>, messages: List<Message>, note: String = "", think: Think = Think.OFF): String = buildString {
+        val lastUser = messages.indexOfLast { it.role == Role.USER }
         append(systemBlock(system, tools))
         // Things that change (the date) go in their own small system turn after the shared
         // start, so the start itself never changes and its saved state stays valid.
@@ -49,7 +58,11 @@ object GranitePrompt {
         while (i < messages.size) {
             val m = messages[i]
             when (m.role) {
-                Role.USER -> append("<|im_start|>user\n").append(m.content).append("<|im_end|>\n")
+                Role.USER -> {
+                    append("<|im_start|>user\n").append(m.content)
+                    if (i == lastUser && think == Think.LOW) append("\n\n{reasoning effort: low}")
+                    append("<|im_end|>\n")
+                }
                 Role.ASSISTANT -> append("<|im_start|>assistant\n<think></think>").append(m.content.trim()).append("<|im_end|>\n")
                 Role.TOOL -> {
                     // Consecutive tool results share one user turn, as in the template.
@@ -64,7 +77,8 @@ object GranitePrompt {
             }
             i++
         }
-        append("<|im_start|>assistant\n<think></think>")
+        // Thinking on: the template opens the thinking block and the model closes it.
+        append(if (think == Think.OFF) "<|im_start|>assistant\n<think></think>" else "<|im_start|>assistant\n<think>\n")
     }
 
     /**
@@ -87,7 +101,7 @@ object GranitePrompt {
     private val paramPattern = Regex("<parameter=([^>\\s]+)>\\n?(.*?)\\n?</parameter>", RegexOption.DOT_MATCHES_ALL)
 
     /** Tool calls in a reply, in order. Argument values are trimmed strings. */
-    fun toolCalls(reply: String): List<ToolCall> = callPattern.findAll(reply).map { m ->
+    fun toolCalls(reply: String): List<ToolCall> = callPattern.findAll(withoutThinking(reply)).map { m ->
         val args = paramPattern.findAll(m.groupValues[2]).associate { p -> p.groupValues[1] to p.groupValues[2].trim() }
         ToolCall(m.groupValues[1], args)
     }.toList()
@@ -97,6 +111,12 @@ object GranitePrompt {
      * stray `</think>`), and nothing from the first tool call on, including a half-written
      * `<tool_call` tag.
      */
+    /** The reply without its thinking (a call mentioned while thinking isn't a call). */
+    private fun withoutThinking(reply: String): String {
+        val s = reply.replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
+        return if (s.contains("</think>")) s.substringAfterLast("</think>") else s.substringBefore("<think>")
+    }
+
     fun visibleText(reply: String): String {
         var s = reply.replace(Regex("<think>.*?</think>", RegexOption.DOT_MATCHES_ALL), "")
         // The prompt already opened and closed the thinking block, but the model sometimes

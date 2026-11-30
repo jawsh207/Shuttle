@@ -81,7 +81,7 @@ object LocalModel {
             try {
                 if (!ensureLoaded(file) || prefix.isEmpty()) return@execute
                 // Cheap when the state was restored: everything but the last token is reused.
-                val code = LlamaEngine.nativeGenerate(handle, prefix, 0, 0f, "") { false }
+                val code = LlamaEngine.nativeGenerate(handle, prefix, 0, 0f, "", "") { false }
                 val state = stateFile(file)
                 if (code == 0 && state != null && !state.exists()) {
                     state.parentFile?.mkdirs()
@@ -118,6 +118,7 @@ object LocalModel {
         maxTokens: Int = 1024,
         temperature: Float = 0.3f,
         shouldStop: (String) -> Boolean = { false },
+        thinking: Boolean = false,
         onEvent: (Event) -> Unit,
     ) {
         main.removeCallbacks(unload)
@@ -134,9 +135,13 @@ object LocalModel {
                     return@execute
                 }
                 post(onEvent, Event.Status("Thinking…"))
-                val out = StringBuilder()
+                // With thinking on, the prompt already opened the thinking block: start the text
+                // with it too, so readers of the reply know where thinking ends. The grammar
+                // then waits for a call after "</think>", not one mentioned while thinking.
+                val out = StringBuilder(if (thinking) "<think>\n" else "")
+                val trigger = if (thinking) ToolGrammar.AFTER_THINKING else ""
                 var lastSent = 0L
-                val code = LlamaEngine.nativeGenerate(handle, prompt, maxTokens, temperature, grammar) { bytes ->
+                val code = LlamaEngine.nativeGenerate(handle, prompt, maxTokens, temperature, grammar, trigger) { bytes ->
                     out.append(String(bytes, Charsets.UTF_8))
                     val now = System.currentTimeMillis()
                     // Update the screen at most ~20 times a second.
