@@ -68,9 +68,9 @@ class AssistActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DeviceTools.prepare(this)
         ModelManager.start(this)
-        // Load the model and read its instructions now, so the first question is quick.
+        // The model loads (and reads its instructions) whenever this screen comes into view,
+        // in onStart, so the first question is quick.
         LocalModel.configure(ModelPrompts.prefix(), File(filesDir, "model-state"), ModelPrompts.grammar)
-        ModelManager.ready?.let { LocalModel.prepareAfterFirstFrame(it.file) }
         vm.attach(this, ChatStore(File(filesDir, "chats")), onlyWithAnswers = true) { ChatPrefs(applicationContext).saveChats }
         if (savedInstanceState == null && vm.startFresh()) vm.newChat()
         val prefs = VoicePrefs(this)
@@ -128,11 +128,17 @@ class AssistActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onStart() {
+        super.onStart()
+        LocalModel.screenShown(ModelManager.ready?.file)
+    }
+
     /**
      * Leaving the panel ends the session; the next assist gesture starts a new one. The
      * exception is a trip to Settings to grant an access, which comes back here.
      */
     override fun onStop() {
+        LocalModel.screenHidden()
         super.onStop()
         if (!isChangingConfigurations && !vm.awaitingSettings) finish()
     }

@@ -61,9 +61,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         DeviceTools.prepare(this)
         ModelManager.start(this)
-        // Load the model and read its instructions now, so the first question is quick.
+        // The model loads (and reads its instructions) whenever this screen comes into view,
+        // in onStart, so the first question is quick.
         LocalModel.configure(ModelPrompts.prefix(), File(filesDir, "model-state"), ModelPrompts.grammar)
-        ModelManager.ready?.let { LocalModel.prepareAfterFirstFrame(it.file) }
         val prefs = VoicePrefs(this)
         val chatPrefs = ChatPrefs(applicationContext)
         val store = ChatStore(File(filesDir, "chats"))
@@ -117,6 +117,16 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
         vm.share(text, intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE))
+    }
+
+    override fun onStart() {
+        super.onStart()
+        LocalModel.screenShown(ModelManager.ready?.file)
+    }
+
+    override fun onStop() {
+        LocalModel.screenHidden()
+        super.onStop()
     }
 
     override fun onDestroy() {

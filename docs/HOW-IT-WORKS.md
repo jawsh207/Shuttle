@@ -131,10 +131,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   On a phone's CPU, reading a prompt is far slower than writing the answer, and every prompt
   starts with the same instructions and tool list. That start is read only once per model:
   the result is saved to a file in the app's private storage, and every later load restores it
-  in a moment. Loading and restoring start as soon as Shuttle has drawn its first frame (not
-  before, so the screen isn't slowed down), and a question only has to read its own words. The instructions never change, so the saved copy stays valid; the date
+  in a moment. Loading and restoring start whenever the chat or the panel comes into view (as
+  soon as it has drawn its first frame, so the screen isn't slowed down), including coming
+  back to Shuttle after the model was unloaded, and a question only has to read its own
+  words. The instructions only change with an update, so the saved copy stays valid; the date
   goes in a separate short note after them. The model's memory (about 3 GB) is freed after ten
-  quiet minutes. The context is capped at 12,000 tokens: the instructions and tool list take
+  quiet minutes with Shuttle out of view; while the chat or panel is showing, it stays loaded. The context is capped at 12,000 tokens: the instructions and tool list take
   about 3,500, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
   tokens. Sampling is gentle (temperature 0.3, with min-p and a light repeat penalty so a
   small model doesn't loop through the same list item).

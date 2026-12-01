@@ -40,7 +40,34 @@ object LocalModel {
 
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "shuttle-model").apply { priority = Thread.NORM_PRIORITY } }
     private val main = Handler(Looper.getMainLooper())
-    private val unload = Runnable { worker.execute { release() } }
+    // Unloads after a while unused, but never while Shuttle is on screen: then the next
+    // question would wait for the model to load again.
+    private val unload: Runnable = object : Runnable {
+        override fun run() {
+            if (onScreen > 0) main.postDelayed(this, IDLE_UNLOAD_MS) else worker.execute { release() }
+        }
+    }
+
+    /** Shuttle screens currently showing (the chat, the panel). */
+    private var onScreen = 0
+
+    /**
+     * A Shuttle screen came into view: keep the model loaded while it's showing, and load it
+     * now if it was unloaded while Shuttle was in the background, so a question doesn't wait.
+     * Called from the main thread.
+     */
+    fun screenShown(file: File?) {
+        onScreen++
+        main.removeCallbacks(unload)
+        if (file != null && (handle == 0L || loadedPath != file.path)) prepareAfterFirstFrame(file)
+    }
+
+    /** A Shuttle screen went out of view; the model unloads after a while unused. */
+    fun screenHidden() {
+        onScreen = (onScreen - 1).coerceAtLeast(0)
+        main.removeCallbacks(unload)
+        main.postDelayed(unload, IDLE_UNLOAD_MS)
+    }
 
     @Volatile private var handle = 0L
     @Volatile private var loadedPath: String? = null
