@@ -172,6 +172,10 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   read and wrote and how long each took, so slow answers can be measured on a real phone.
   After an update changes the model's instructions, the first answer waits while they're read
   afresh; it says "Getting ready after an update (only this once)…" instead of "Thinking…".
+  Any long read (over 300 tokens: a long chat, a page, or the instructions again) shows its
+  progress ("Reading… 40% of 3900 tokens"), and if there's no saved copy of the instructions
+  after a reply (the warm-up's save failed or never ran), one is saved then, so the next load
+  doesn't read them all again.
 - **The model test.** `eval/cases.tsv` lists requests that reach the model (unusual wordings,
   follow-ups like "turn it back on", questions that should be searched, questions that
   should just be answered) with the tool call each should make.

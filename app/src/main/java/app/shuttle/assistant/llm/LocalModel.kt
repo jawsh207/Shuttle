@@ -25,6 +25,9 @@ object LocalModel {
     private const val CONTEXT = 12288
     private const val IDLE_UNLOAD_MS = 10 * 60 * 1000L
 
+    /** Reads at least this long (in tokens) show their progress. */
+    private const val LONG_READ = 300
+
     sealed interface Event {
         /** What's happening before the first words: "Loading the model…", "Thinking…". */
         data class Status(val text: String) : Event
@@ -142,6 +145,29 @@ object LocalModel {
                     return@execute
                 }
                 post(onEvent, Event.Status("Thinking…"))
+                // A long read (a long chat, a page, or the instructions read afresh) can take a
+                // while on a phone: show how far it's got instead of an unexplained wait.
+                var written = false
+                reading = true
+                val h = handle
+                val progress = object : Runnable {
+                    var shown = false
+                    override fun run() {
+                        if (written || cancelled || !reading) return
+                        val p = runCatching { LlamaEngine.nativeProgress(h) }.getOrNull()
+                        if (p != null && p.size == 2 && p[1] >= LONG_READ) {
+                            if (p[0] < p[1]) {
+                                shown = true
+                                onEvent(Event.Status("Reading… ${p[0] * 100 / p[1]}% of ${p[1]} tokens"))
+                            } else if (shown) {
+                                shown = false
+                                onEvent(Event.Status("Thinking…"))
+                            }
+                        }
+                        main.postDelayed(this, 700)
+                    }
+                }
+                main.postDelayed(progress, 700)
                 // With thinking on, the prompt already opened the thinking block: start the text
                 // with it too, so readers of the reply know where thinking ends. The grammar
                 // then waits for a call after "</think>", not one mentioned while thinking.
@@ -149,6 +175,7 @@ object LocalModel {
                 val trigger = if (thinking) ToolGrammar.AFTER_THINKING else ""
                 var lastSent = 0L
                 val code = LlamaEngine.nativeGenerate(handle, prompt, maxTokens, temperature, grammar, trigger) { bytes ->
+                    written = true
                     out.append(String(bytes, Charsets.UTF_8))
                     val now = System.currentTimeMillis()
                     // Update the screen at most ~20 times a second.
@@ -158,7 +185,17 @@ object LocalModel {
                     }
                     !cancelled && !shouldStop(out.toString())
                 }
+                written = true
+                reading = false
                 val timing = runCatching { timingOf(LlamaEngine.nativeStats(handle), thinking) }.getOrNull()
+                // No saved copy of the instructions (the warm-up's save failed or never ran):
+                // save what was just read, so the next load doesn't read them all again.
+                if (code == 0) stateFile(file)?.takeIf { !it.exists() }?.let { state ->
+                    runCatching {
+                        state.parentFile?.mkdirs()
+                        if (!LlamaEngine.nativeSaveState(handle, state.path)) state.delete()
+                    }
+                }
                 when (code) {
                     0, -4 -> post(onEvent, Event.Finished(out.toString(), timing))
                     -2 -> post(onEvent, Event.Failed("This chat is too long for the model. Start a new chat to keep going."))
@@ -167,6 +204,7 @@ object LocalModel {
             } catch (e: Throwable) {
                 post(onEvent, Event.Failed("The model stopped unexpectedly: ${e.message ?: e.javaClass.simpleName}"))
             } finally {
+                reading = false
                 main.postDelayed(unload, IDLE_UNLOAD_MS)
             }
         }
@@ -182,6 +220,9 @@ object LocalModel {
             read, readMs / 1000.0, wrote, wroteMs / 1000.0, rate, if (thinking) ", thinking first" else "",
         )
     }
+
+    /** A reply is being read or written (the progress line stops when it isn't). */
+    @Volatile private var reading = false
 
     /** Reading the instructions afresh (after an update): the first answer waits for it. */
     @Volatile private var gettingReady = false

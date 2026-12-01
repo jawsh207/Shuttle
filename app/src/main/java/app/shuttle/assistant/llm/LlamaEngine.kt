@@ -28,6 +28,9 @@ object LlamaEngine {
      * (GBNF, see [ToolGrammar]) applies from the first `<tool_call>` the model writes, or, with a
      * non-empty [trigger] regex, from its first group (used to skip calls mentioned while thinking).
      */
+    /** How far the current read has got: tokens read, tokens to read. Any thread. */
+    external fun nativeProgress(handle: Long): IntArray
+
     /** The last reply's timing: tokens read, ms reading, tokens written, ms writing. */
     external fun nativeStats(handle: Long): LongArray
 

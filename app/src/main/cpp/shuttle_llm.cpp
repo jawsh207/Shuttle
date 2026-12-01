@@ -45,6 +45,9 @@ struct Engine {
     // The last reply's timing, for the debug build's readout: tokens read and the time taken,
     // tokens written and the time taken.
     long stats[4] = {0, 0, 0, 0};
+    // How far the current read has got (tokens read, tokens to read), for a progress line.
+    std::atomic<int> read_done{0};
+    std::atomic<int> read_total{0};
 };
 
 static long now_ms() {
@@ -80,6 +83,8 @@ size_t complete_utf8(const std::string & s) {
 // Feeds tokens[from..] into the model at positions from.., in chunks of n_batch.
 // Only the very last token asks for logits. Returns false on failure.
 bool feed(Engine & e, const std::vector<llama_token> & tokens, size_t from) {
+    e.read_total = static_cast<int>(tokens.size() - from);
+    e.read_done = 0;
     for (size_t start = from; start < tokens.size(); start += e.n_batch) {
         const size_t end = std::min(tokens.size(), start + static_cast<size_t>(e.n_batch));
         llama_batch_ext_clear(e.batch);
@@ -91,6 +96,7 @@ bool feed(Engine & e, const std::vector<llama_token> & tokens, size_t from) {
             if (i + 1 == tokens.size()) llama_batch_ext_set_output_logits(e.batch, idx, true);
         }
         if (llama_process(e.ctx, LLAMA_PROCESS_TYPE_DECODE, e.batch) != 0) return false;
+        e.read_done = static_cast<int>(end - from);
     }
     return true;
 }
@@ -360,6 +366,19 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeStats(JNIEnv * env, jobject, jl
     if (e) {
         jlong values[4] = { e->stats[0], e->stats[1], e->stats[2], e->stats[3] };
         env->SetLongArrayRegion(out, 0, 4, values);
+    }
+    return out;
+}
+
+// How far the current read has got: tokens read so far and tokens to read. Safe to call
+// from any thread while a reply is being prepared.
+JNIEXPORT jintArray JNICALL
+Java_app_shuttle_assistant_llm_LlamaEngine_nativeProgress(JNIEnv * env, jobject, jlong handle) {
+    auto * e = reinterpret_cast<Engine *>(handle);
+    jintArray out = env->NewIntArray(2);
+    if (e) {
+        jint values[2] = { e->read_done.load(), e->read_total.load() };
+        env->SetIntArrayRegion(out, 0, 2, values);
     }
     return out;
 }
