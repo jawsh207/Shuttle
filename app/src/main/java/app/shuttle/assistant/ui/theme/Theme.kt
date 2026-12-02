@@ -9,6 +9,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -43,10 +45,18 @@ fun Typography.withFontFamily(family: FontFamily): Typography = copy(
 )
 
 /**
+ * The search bar colour: white in light mode, like the system Settings app's search bar. In dark
+ * mode the matching role is the darkest surface and sinks into the page, so it stays a step lighter.
+ */
+val ColorScheme.searchBar: Color
+    @Composable get() = if (isSystemInDarkTheme()) surfaceContainerHighest else surfaceContainerLowest
+
+/**
  * Material 3 Expressive with wallpaper colours and Google Sans Flex, matching the other apps
- * in the family (Dialtone, Contacts). Colour roles are the same too: pages use
- * surfaceContainerLow, cards surfaceBright, the search bar surfaceContainerHighest. Dynamic
- * colour needs Android 12; on 10–11 the standard Material light/dark scheme is used instead.
+ * in the family (Dialtone, Contacts). Colour roles are the same too, and match the system
+ * Settings app so cards stand out the same way: pages use surfaceContainer, cards surfaceBright,
+ * the search bar [searchBar]. Dynamic colour needs Android 12; on 10–11 the standard Material
+ * light/dark scheme is used instead.
  */
 @Composable
 fun ShuttleTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
@@ -58,8 +68,8 @@ fun ShuttleTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composabl
         else -> lightColorScheme()
     }
     val scheme = wallpaper.copy(
-        background = wallpaper.surfaceContainerLow,
-        surface = wallpaper.surfaceContainerLow,
+        background = wallpaper.surfaceContainer,
+        surface = wallpaper.surfaceContainer,
     )
     MaterialExpressiveTheme(
         colorScheme = scheme,
