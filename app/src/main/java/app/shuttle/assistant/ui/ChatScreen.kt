@@ -1,5 +1,6 @@
 package app.shuttle.assistant.ui
 
+import app.shuttle.assistant.ui.theme.searchBar
 import android.text.format.DateUtils
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Add
@@ -371,7 +372,7 @@ private fun SearchBarPill(
         Surface(
             onClick = { if (query == null) onActiveChange(true) },
             shape = CircleShape,
-            color = scheme.surfaceContainerHighest,
+            color = scheme.searchBar,
             modifier = Modifier
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .fillMaxWidth()
