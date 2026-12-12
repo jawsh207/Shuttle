@@ -49,12 +49,23 @@ class VoiceSession(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var onHeard: ((String) -> Unit)? = null
     private var onMissed: ((String) -> Unit)? = null
+    private var onNeedsPermission: (() -> Unit)? = null
 
     /**
      * Listens for one utterance. [heard] gets the final text; [missed] gets a short reason when
      * nothing usable came back (silence, no match, recogniser error).
+     *
+     * [needsPermission] runs instead of [missed] when the recogniser answers
+     * `ERROR_INSUFFICIENT_PERMISSIONS`. Android can refuse the microphone to Shuttle even
+     * though Shuttle holds the grant, because the engine records on Shuttle's behalf and the
+     * app has to count as "in use". Then the engine's own voice screen listens (see
+     * [VoiceScreen]), so nothing is reported as a failure.
      */
-    fun listen(heard: (String) -> Unit, missed: (String) -> Unit) {
+    fun listen(
+        heard: (String) -> Unit,
+        missed: (String) -> Unit,
+        needsPermission: (() -> Unit)? = null,
+    ) {
         stopSpeaking()
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also {
             it.setRecognitionListener(listener)
@@ -62,6 +73,7 @@ class VoiceSession(private val context: Context) {
         }
         onHeard = heard
         onMissed = missed
+        onNeedsPermission = needsPermission
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -79,6 +91,7 @@ class VoiceSession(private val context: Context) {
         }
         onHeard = null
         onMissed = null
+        onNeedsPermission = null
     }
 
     /** Stops listening but keeps what was heard (the recogniser delivers it as the result). */
@@ -105,15 +118,23 @@ class VoiceSession(private val context: Context) {
             val missed = onMissed
             onHeard = null
             onMissed = null
+            onNeedsPermission = null
             state = State.Idle
             if (text.isNullOrBlank()) missed?.invoke("I didn't catch that.") else heard?.invoke(text)
         }
 
         override fun onError(error: Int) {
             val missed = onMissed
+            val needsPermission = onNeedsPermission
             onHeard = null
             onMissed = null
+            onNeedsPermission = null
             state = State.Idle
+            // Android refused the mic to Shuttle: the engine's own screen listens instead.
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && needsPermission != null) {
+                needsPermission()
+                return
+            }
             missed?.invoke(
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't catch that."
