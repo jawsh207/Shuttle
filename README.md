@@ -16,7 +16,8 @@ does and where each part lives in the code. Working on the code? See
 - **The launcher icon** opens a full-screen chat, laid out like the other apps in the family: a
   search bar at the top for searching the conversation, and the settings gear on its right.
 
-Both run the same commands the same way.
+Both run the same commands the same way, and both stay in portrait on phones (Android lets
+tablets and foldables rotate them anyway).
 
 ### Chats
 
