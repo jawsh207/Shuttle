@@ -4,9 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.speech.RecognizerIntent
-import androidx.activity.ComponentActivity
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,26 +35,24 @@ class VoiceConversation(
     var requestMic: () -> Unit = {}
 
     /**
-     * Where the engine's own voice screen sends its words. Registered here, while the screen
-     * that owns it is being created, because a result has to be asked for before a screen
-     * starts. The key is unique per instance, so a new conversation in the same screen gets
-     * its own. Null only if the context is not an activity, which does not happen in Shuttle.
+     * Opens the engine's own voice screen and says whether it opened; set by the panel, which
+     * owns the launcher. The panel's launcher survives rotation, so the words still arrive
+     * if the screen turns while the voice screen is open.
      */
-    private val engineScreen: ActivityResultLauncher<Intent>? =
-        (context as? ComponentActivity)?.activityResultRegistry?.register(
-            "shuttle.voice-screen-${System.identityHashCode(this)}",
-            ActivityResultContracts.StartActivityForResult(),
-        ) { result ->
-            val text = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                ?.trim()
-            if (result.resultCode == Activity.RESULT_OK && !text.isNullOrEmpty()) {
-                submit(text, spoken = true)
-            } else {
-                hint = "No words came back. Tap the mic and try again."
-            }
+    var openVoiceScreen: (Intent) -> Boolean = { false }
+
+    /** The engine's voice screen closed; [data] holds its words when [resultCode] is OK. */
+    fun onVoiceScreenResult(resultCode: Int, data: Intent?) {
+        val text = data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+        if (resultCode == Activity.RESULT_OK && !text.isNullOrEmpty()) {
+            submit(text, spoken = true)
+        } else {
+            hint = "No words came back. Tap the mic and try again."
         }
+    }
 
     /** A short note shown in the input box, e.g. "I didn't catch that." */
     var hint: String? by mutableStateOf(null)
@@ -86,13 +81,13 @@ class VoiceConversation(
      * Android refused the microphone to Shuttle even though Shuttle holds the grant: the engine
      * records on Shuttle's behalf, and a while-in-use permission needs the app to count as "in
      * use". The engine's own voice screen listens instead, records as itself, and sends the
-     * words back to [engineScreen]. Those words arrive when the screen has closed, so they are
+     * words back to [onVoiceScreenResult]. Those words arrive when the screen has closed, so they are
      * final only; the running guess stays on the engine's screen.
      */
     private fun listenWithEngineScreen() {
         hint = null
         val request = VoiceScreen.intent(context)
-        val opened = request != null && runCatching { engineScreen?.launch(request) }.getOrNull() != null
+        val opened = request != null && openVoiceScreen(request)
         if (!opened) hint = "No voice screen is available. Install Distillery or another speech engine."
     }
 

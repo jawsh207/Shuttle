@@ -47,6 +47,12 @@ API uses the default engine. So with Distillery chosen in Settings, Distillery l
 speaks; with another engine, that one does. Shuttle needs the microphone permission only
 because recognisers refuse callers without it; the recogniser does the recording.
 
+Sometimes Android still refuses the recogniser the microphone while it records for Shuttle,
+and the recogniser answers that it isn't allowed. Then `voice/VoiceScreen.kt` finds the
+engine's own voice screen and Shuttle opens it instead: the engine records as itself in its
+own window and hands the finished words back. The words show up only at the end, since that
+screen sends nothing until it closes.
+
 `ui/VoiceConversation.kt` runs the back-and-forth: listen, run what was heard, say the
 answer, and for a call or text ask "Send it?" and listen once more. `engine/Replies.kt` decides
 whether that answer is a yes or a no. It only accepts clear answers; anything else is treated
@@ -419,6 +425,7 @@ timers are created in your own clock app, which rings them.
 | `ui/VoiceConversation.kt` | Listen, run, speak the answer, ask yes/no for calls and texts |
 | `voice/VoiceSession.kt` | The phone's speech recogniser and text-to-speech engine |
 | `voice/VoicePrefs.kt` | Voice settings; installed recognisers and engines |
+| `voice/VoiceScreen.kt` | Finds the engine's own voice screen, used when the microphone is refused |
 | `engine/Replies.kt` | Reads a spoken yes or no |
 | `ui/theme/Theme.kt` | Material 3 Expressive theme with wallpaper colours and Google Sans Flex, as in the other apps |
 | `engine/Tools.kt` | Shared types: tool calls, tool descriptions, results, accesses |

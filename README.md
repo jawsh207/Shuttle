@@ -154,6 +154,9 @@ follows.
   counts; anything else is taken as a new request and the card stays on screen to tap.
 - The chat from the launcher icon doesn't start listening on its own; tap the mic.
 - Both behaviours can be turned off in Settings (*Listen when the panel opens*, *Speak replies*).
+- If Android refuses your speech engine the microphone while it listens for Shuttle, Shuttle
+  opens the engine's own voice screen instead. Your words come back when that screen closes,
+  so they don't appear as you speak.
 
 ## What Android allows (no root, no Shizuku)
 

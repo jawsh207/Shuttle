@@ -115,6 +115,13 @@ fun AssistantPanel(
         if (granted) talk.startListening() else talk.hint = "Voice needs the microphone permission."
     }
     talk.requestMic = { mic.launch(Access.MICROPHONE.permissions.first()) }
+    // The engine's own voice screen, used when Android refuses the microphone to Shuttle. A
+    // launcher remembered here is released with the panel and still gets the words after a
+    // rotation, which one registered by hand in VoiceConversation did not.
+    val voiceScreen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        talk.onVoiceScreenResult(result.resultCode, result.data)
+    }
+    talk.openVoiceScreen = { request -> runCatching { voiceScreen.launch(request) }.isSuccess }
 
     fun send() {
         if (vm.thinkingHere) return // keep what's typed until the current reply is done
