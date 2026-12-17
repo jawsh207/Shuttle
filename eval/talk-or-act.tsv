@@ -9,14 +9,14 @@ I'm stepping into a job interview	do_not_disturb state=on | ringer_mode mode=sil
 my car stereo can't find my phone	bluetooth state=on | status setting=bluetooth
 the podcast is barely audible	volume action=up
 this white background is hurting my eyes	dark_mode state=on | brightness level=down
-put some miles davis on	play_music query=miles davis | play_music artist=miles davis
-is there anything in my diary for friday	calendar_events day=friday
+I fancy a bit of miles davis	play_music query=miles davis | play_music artist=miles davis
+am I doing anything friday night	calendar_events day=friday
 who was that calling earlier	call_log
 will I need an umbrella tomorrow	weather day=tomorrow
-has my egg timer got long left	timers
+what's left on my countdown	timers
 my laptop needs to get online through my phone	hotspot state=on
 the pasta needs nine minutes	set_timer seconds=540
-I have to be up by half past five	set_alarm hour=5 minute=30
+I can't sleep in past half five tomorrow	set_alarm hour=5 minute=30
 scrap the reminder about the dentist	reminders action=cancel
 how much charge have I got left	battery_status
 tell Nina I've arrived	send_sms contact=nina message=arrived

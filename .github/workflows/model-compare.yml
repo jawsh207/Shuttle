@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - eval/talk-or-act.tsv
+      - eval/answers.txt
       - app/src/test/java/app/shuttle/assistant/llm/ModelVariant.kt
       - .github/workflows/model-compare.yml
   workflow_dispatch:
@@ -35,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [today, short, decide, short-decide]
+        variant: [today, short, short-clock]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

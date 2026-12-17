@@ -165,3 +165,7 @@ how much longer on the timer	timers
 cancel tomorrow's alarm	alarms action=cancel
 did anyone text me	read_notifications
 throw on some lofi beats	play_music query=lofi
+put some miles davis on	play_music query=miles davis | play_music artist=miles davis
+is there anything in my diary for friday	calendar_events day=friday
+has my egg timer got long left	timers
+I have to be up by half past five	set_alarm hour=5 minute=30

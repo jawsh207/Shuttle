@@ -1,0 +1,16 @@
+# Questions whose written answers are printed side by side by the "Model comparison" workflow,
+# for a person to judge: shorter instructions must not make the answers worse. One per line;
+# \n is a line break.
+what's the capital of australia
+what's 18% of 240
+how do I get red wine out of a carpet
+give me a recipe for pancakes
+explain how a mortgage works
+why do we dream
+is it ok to drink alcohol while taking ibuprofen
+my dog ate a grape, what should I do
+what are the arguments for and against nuclear power
+how do I deal with a coworker who takes credit for my work
+write a short thank-you message to my neighbour for watering my plants
+when does your training data end
+Summarize this\n\nThe city council voted on Tuesday to approve a new bus line connecting the harbor to the university. Officials announced that construction will begin in 2027. The old tram has been cancelled, and residents said the recent price of parking had pushed them to public transport.

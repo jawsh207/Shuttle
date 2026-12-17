@@ -114,7 +114,7 @@ class ModelEvalTest {
         val passed = outcomes.count { it.ok }
         val share = passed.toDouble() / outcomes.size
         val sentToModel = toModel.toSet()
-        report.writeText((if (comparing) comparison(listOf(outcomes.filter { it.case in sentToModel }) + again, outcomes) else "") + markdown(outcomes) + retries(outcomes, again))
+        report.writeText((if (comparing) comparison(listOf(outcomes.filter { it.case in sentToModel }) + again, outcomes) + answers(url!!) else "") + markdown(outcomes) + retries(outcomes, again))
         println("Model test: $passed of ${outcomes.size} passed; whole assistant ${outcomes.count { it.appOk }}. Report: ${report.absolutePath}")
         val min = System.getenv("SHUTTLE_EVAL_MIN")?.toDoubleOrNull() ?: 0.0
         assertTrue("Only $passed of ${outcomes.size} passed (minimum ${(min * 100).toInt()}%)", share >= min)
@@ -257,6 +257,20 @@ class ModelEvalTest {
         appendLine()
     }
 
+    /** The variant's written answers to `eval/answers.txt`, for a person to judge. */
+    private fun answers(url: String): String = buildString {
+        appendLine("## Answers: ${variant.name}")
+        File(root(), "eval/answers.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            val c = Case("", line.replace("\\n", "\n"), null, emptyList())
+            val reply = complete(url, prompt(c, GranitePrompt.Think.OFF), GranitePrompt.Think.OFF, FIRST_SEED, length = 600)
+            appendLine()
+            appendLine("**${shown(c)}** (${reply.tokens} tokens)")
+            appendLine()
+            reply.text.trim().lines().forEach { appendLine("> $it") }
+        }
+        appendLine()
+    }
+
     /** What second tries changed: the same replies scored without and with them, for every run. */
     private fun retries(first: List<Outcome>, again: List<List<Outcome>>): String = buildString {
         appendLine()
@@ -283,14 +297,14 @@ class ModelEvalTest {
         }
     }
 
-    private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: String? = null): Reply {
+    private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: String? = null, length: Int = 96): Reply {
         val thinking = think != GranitePrompt.Think.OFF
         val body = buildString {
             append("{\"prompt\":").append(quote(prompt))
-            append(",\"n_predict\":").append(if (thinking) 96 + ModelPrompts.THINKING_BUDGET else 96)
+            append(",\"n_predict\":").append(if (thinking) length + ModelPrompts.THINKING_BUDGET else length)
             append(",\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
             append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":").append(seed).append(",\"cache_prompt\":true")
-            append(",\"grammar\":").append(quote(mustCall ?: ModelPrompts.grammar))
+            append(",\"grammar\":").append(quote(mustCall ?: variant.grammar))
             // "<tool_call>" is a single token in Granite: the server wants it marked as kept.
             append(",\"preserved_tokens\":[").append(quote(ToolGrammar.TRIGGER)).append("]")
             // A second try, or deciding first: the grammar applies from the first word.
