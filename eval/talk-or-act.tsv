@@ -1,0 +1,44 @@
+# For comparing ways of instructing the model (the "Model comparison" workflow): does it act
+# when it should, and only then? No rule or instruction is written from these. Same columns as
+# cases.tsv.
+#
+# --- Act: situations and requests
+it's pitch black in this closet	flashlight state=on
+the baby just fell asleep, keep this thing quiet	ringer_mode mode=silent | ringer_mode mode=vibrate | do_not_disturb state=on
+I'm stepping into a job interview	do_not_disturb state=on | ringer_mode mode=silent
+my car stereo can't find my phone	bluetooth state=on | status setting=bluetooth
+the podcast is barely audible	volume action=up
+this white background is hurting my eyes	dark_mode state=on | brightness level=down
+put some miles davis on	play_music query=miles davis | play_music artist=miles davis
+is there anything in my diary for friday	calendar_events day=friday
+who was that calling earlier	call_log
+will I need an umbrella tomorrow	weather day=tomorrow
+has my egg timer got long left	timers
+my laptop needs to get online through my phone	hotspot state=on
+the pasta needs nine minutes	set_timer seconds=540
+I have to be up by half past five	set_alarm hour=5 minute=30
+scrap the reminder about the dentist	reminders action=cancel
+how much charge have I got left	battery_status
+tell Nina I've arrived	send_sms contact=nina message=arrived
+take me to the nearest pharmacy	navigate destination=pharmacy
+# --- Talk: sounds like the phone, but only wants words
+how does bluetooth actually work	-
+is airplane mode really necessary on a flight	-
+why do phone batteries wear out	-
+does dark mode save battery	-
+I had the worst flight of my life yesterday	-
+my sister just got engaged	-
+why does music give some people chills	-
+what's a good alarm tone for heavy sleepers	-
+is it rude to text during dinner	-
+I'm so tired of being on my phone all day	-
+should I leave wifi on overnight	-
+what makes a photo look professional	-
+how loud is too loud for headphones	-
+who invented the flashlight	-
+give me ideas for a birthday message to my boss	-
+what does do not disturb do	-
+I love rainy weather	-
+how do alarm clocks wake you up	-
+what's the best time of day to call a client	-
+how long does it take to boil an egg	-

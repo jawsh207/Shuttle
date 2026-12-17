@@ -431,6 +431,7 @@ timers are created in your own clock app, which rings them.
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
+| `eval/talk-or-act.tsv`, `.github/workflows/model-compare.yml` | The model comparison: other ways of instructing the model, tried on the same requests without changing the app |
 | `eval/cases.tsv`, `eval/fresh.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |
 | `llm/ModelPrompts.kt` | The model's instructions, its tools, and the argument safety check |
 | `app/src/main/cpp/shuttle_llm.cpp` | Native bridge: load, generate (with the tool grammar), free |

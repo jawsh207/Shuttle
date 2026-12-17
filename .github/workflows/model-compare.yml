@@ -1,0 +1,136 @@
+name: Model comparison
+
+# Tries other ways of instructing the on-device model (app/src/test/.../llm/ModelVariant.kt)
+# against the app's own, on the same cases, without changing the app. One job per variant, side
+# by side, set up as in model-test.yml. Each report is on the run's summary page.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - eval/talk-or-act.tsv
+      - app/src/test/java/app/shuttle/assistant/llm/ModelVariant.kt
+      - .github/workflows/model-compare.yml
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Only the first N cases (0 for all)
+        required: false
+        default: "0"
+      runs:
+        description: How many times to run the cases only the model handles (1 to 5)
+        required: false
+        default: "3"
+
+concurrency:
+  group: model-comparison
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: ${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [today, short, decide, short-decide]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch llama.cpp
+        run: git submodule update --init --depth 1
+
+      - name: Read the model's address
+        id: model
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          m = json.load(open("models/manifest.json"))["model"]
+          print(f"url={m['url']}")
+          print(f"sha={m['sha256']}")
+          PY
+
+      # The model is about 2 GB: keep it between runs.
+      - uses: actions/cache@v4
+        with:
+          path: model.gguf
+          key: model-${{ steps.model.outputs.sha }}
+
+      - name: Download the model
+        env:
+          URL: ${{ steps.model.outputs.url }}
+          SHA: ${{ steps.model.outputs.sha }}
+        run: |
+          if [ ! -f model.gguf ] || ! echo "$SHA  model.gguf" | sha256sum -c --quiet; then
+            curl -fL --retry 3 -o model.gguf "$URL"
+            echo "$SHA  model.gguf" | sha256sum -c
+          fi
+
+      - uses: actions/cache@v4
+        with:
+          path: llama-build
+          key: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-
+
+      # Without its web page: only the API is used, and fetching the page's files fails here.
+      - name: Build llama.cpp's server
+        run: |
+          cmake -S app/src/main/cpp/llama.cpp -B llama-build -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_USE_PREBUILT_UI=OFF
+          cmake --build llama-build --target llama-server -j "$(nproc)"
+
+      - name: Start the model
+        run: |
+          # The same context size as the app (llm/LocalModel.kt). One slot, so the shared
+          # instructions are read once and reused for every case.
+          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+          for i in $(seq 1 120); do
+            curl -sf 127.0.0.1:18080/health && exit 0
+            sleep 2
+          done
+          cat server.log; exit 1
+
+      # The model's own chat template, from its file, for checking the prompt format.
+      - name: Chat template
+        run: curl -s 127.0.0.1:18080/props | python3 -c "import json,sys; print(json.load(sys.stdin).get('chat_template',''))"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Run the test set
+        env:
+          SHUTTLE_EVAL_URL: http://127.0.0.1:18080
+          SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
+          SHUTTLE_EVAL_VARIANT: ${{ matrix.variant }}
+          SHUTTLE_EVAL_THINK: auto
+          SHUTTLE_EVAL_LIMIT: ${{ inputs.limit || '0' }}
+          SHUTTLE_EVAL_RUNS: ${{ inputs.runs || '3' }}
+        run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
+
+      - name: Server log
+        if: failure()
+        run: tail -60 server.log || true
+
+      - name: Report
+        if: always()
+        run: |
+          if [ -f model-test.md ]; then cat model-test.md; cat model-test.md >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f server.log ]; then tail -50 server.log >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-comparison-${{ matrix.variant }}
+          path: |
+            model-test.md
+            server.log
+          if-no-files-found: ignore

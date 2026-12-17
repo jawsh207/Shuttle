@@ -2,6 +2,7 @@ package app.shuttle.assistant.llm
 
 import app.shuttle.assistant.engine.ActionClaims
 import app.shuttle.assistant.engine.CommandParser
+import app.shuttle.assistant.engine.GivenText
 import app.shuttle.assistant.engine.Json
 import app.shuttle.assistant.engine.Offers
 import app.shuttle.assistant.engine.Router
@@ -34,6 +35,10 @@ import java.time.ZonedDateTime
  * The sampling matches the phone's (temperature 0.3, top-p 0.95, min-p 0.05, a light repeat
  * penalty) with fixed seeds. Replies that only claim to act get the app's second try, and the
  * report scores the same replies without and with it, over `SHUTTLE_EVAL_RUNS` runs.
+ *
+ * `SHUTTLE_EVAL_VARIANT` tries another way of instructing the model ([ModelVariant]) instead of
+ * the app's, on these cases plus `eval/talk-or-act.tsv`, and adds a section on how often it
+ * acted when it should and when it shouldn't.
  */
 class ModelEvalTest {
 
@@ -57,7 +62,8 @@ class ModelEvalTest {
         assumeTrue("SHUTTLE_EVAL_URL not set", !url.isNullOrBlank())
         val limit = System.getenv("SHUTTLE_EVAL_LIMIT")?.toIntOrNull() ?: 0
         // cases.tsv, then fresh.tsv: wordings no quick rule was written from.
-        val cases = (load(File(root(), "eval/cases.tsv")) + load(File(root(), "eval/fresh.tsv"), fresh = true))
+        val cases = (load(File(root(), "eval/cases.tsv")) + load(File(root(), "eval/fresh.tsv"), fresh = true) +
+            if (comparing) load(File(root(), "eval/talk-or-act.tsv")) else emptyList())
             .let { if (limit > 0) it.take(limit) else it }
         val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
         report.parentFile?.mkdirs()
@@ -65,10 +71,12 @@ class ModelEvalTest {
         fun score(c: Case, seed: Int): Outcome {
             val before = beforeFor(c)
             val route = routeOf(c)
-            val think = thinkFor(c, before)
+            // Deciding first replaces thinking, except on a given text, which the app knows to be one.
+            val decides = variant.decides && !GivenText.isGiven(c.request)
+            val think = if (decides) GranitePrompt.Think.OFF else thinkFor(c, before)
             val prompt = prompt(c, think)
             val reply = try {
-                complete(url!!, prompt, think, seed)
+                complete(url!!, prompt, think, seed, mustCall = if (decides) variant.decisionGrammar else null)
             } catch (e: Exception) {
                 // The server refused the request: say why on the run's page, not just here.
                 report.writeText("# Model test\n\nThe model server refused a request:\n\n```\n${e.message}\n```\n")
@@ -79,7 +87,7 @@ class ModelEvalTest {
             // The app's second try: it said it would act, called nothing, and now has to.
             val said = GranitePrompt.visibleText(raw)
             val retry = if (think != GranitePrompt.Think.OFF && got.isEmpty() && !SearchHints.isDeferral(said) && ActionClaims.shouldRetry(c.request, said)) {
-                GranitePrompt.toolCalls(complete(url, GranitePrompt.thenCall(prompt, raw), GranitePrompt.Think.OFF, seed, mustCall = true).text)
+                GranitePrompt.toolCalls(complete(url, GranitePrompt.thenCall(prompt, raw), GranitePrompt.Think.OFF, seed, mustCall = ModelPrompts.actionGrammar).text)
                     .mapNotNull(ModelPrompts::sanitize)
             } else null
             // What the app does with it: the quick rules' calls, a search, or the model's calls.
@@ -105,7 +113,8 @@ class ModelEvalTest {
         val again = (1 until runs).map { n -> toModel.map { score(it, FIRST_SEED + n) } }
         val passed = outcomes.count { it.ok }
         val share = passed.toDouble() / outcomes.size
-        report.writeText(markdown(outcomes) + retries(outcomes, again))
+        val sentToModel = toModel.toSet()
+        report.writeText((if (comparing) comparison(listOf(outcomes.filter { it.case in sentToModel }) + again, outcomes) else "") + markdown(outcomes) + retries(outcomes, again))
         println("Model test: $passed of ${outcomes.size} passed; whole assistant ${outcomes.count { it.appOk }}. Report: ${report.absolutePath}")
         val min = System.getenv("SHUTTLE_EVAL_MIN")?.toDoubleOrNull() ?: 0.0
         assertTrue("Only $passed of ${outcomes.size} passed (minimum ${(min * 100).toInt()}%)", share >= min)
@@ -113,7 +122,16 @@ class ModelEvalTest {
 
     private companion object {
         const val FIRST_SEED = 7
+
+        /** Tools that only tell the user something: calling one by mistake changes nothing. */
+        val LOOKUPS = setOf(
+            "status", "battery_status", "date_time", "weather", "calendar_events", "read_notifications", "contact_info",
+            "call_log", "recall", "web_search",
+        )
     }
+
+    private val comparing = !System.getenv("SHUTTLE_EVAL_VARIANT").isNullOrBlank()
+    private val variant = ModelVariant.named(System.getenv("SHUTTLE_EVAL_VARIANT"))
 
     private fun root(): File {
         var dir: File? = File("").absoluteFile
@@ -177,7 +195,7 @@ class ModelEvalTest {
         val messages = c.earlier.mapIndexed { i, text ->
             GranitePrompt.Message(if (i % 2 == 0) GranitePrompt.Role.USER else GranitePrompt.Role.ASSISTANT, text)
         } + GranitePrompt.Message(GranitePrompt.Role.USER, c.request)
-        return GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
+        return GranitePrompt.build(variant.system, variant.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
     }
 
     private fun matches(expected: List<List<ToolCall>>?, got: List<ToolCall>): Boolean =
@@ -195,6 +213,48 @@ class ModelEvalTest {
                 }
             }
         }
+    }
+
+    /**
+     * Whether the model acts when it should and only then, over the cases the app sends it, in
+     * every run; then each case it got wrong at least once, with what it did each time.
+     */
+    private fun comparison(runs: List<List<Outcome>>, all: List<Outcome>): String = buildString {
+        fun changes(calls: List<ToolCall>) = calls.any { c ->
+            c.name !in LOOKUPS && !(c.name in setOf("timers", "alarms", "reminders") && c.args["action"] != "cancel")
+        }
+        val every = runs.flatten()
+        val act = every.filter { it.case.expected != null }
+        val talk = every.filter { it.case.expected == null }
+        appendLine("# Variant: ${variant.name}")
+        appendLine()
+        appendLine("Over ${runs.size} runs of the ${runs.first().size} cases the app leaves to the model:")
+        appendLine()
+        appendLine("| | Per run | Total |")
+        appendLine("| --- | --- | --- |")
+        fun row(what: String, of: List<Outcome>, test: (Outcome) -> Boolean) {
+            val per = runs.joinToString(", ") { run -> run.count { o -> (o.case.expected != null) == (of === act) && test(o) }.toString() }
+            appendLine("| $what | $per | ${of.count(test)} / ${of.size} |")
+        }
+        row("Phone or search request: right", act) { it.appOk }
+        row("Phone or search request: only talked", act) { it.appGot.isEmpty() && !it.appOk }
+        row("Phone or search request: changed the wrong thing", act) { !it.appOk && changes(it.appGot) }
+        row("Only wanted words: just answered", talk) { it.appOk }
+        row("Only wanted words: changed something", talk) { changes(it.appGot) }
+        row("Only wanted words: searched or looked something up", talk) { it.appGot.isNotEmpty() && !changes(it.appGot) }
+        appendLine()
+        appendLine("Whole assistant, first run, all ${all.size} cases: ${all.count { it.appOk }} right. Model alone: ${all.count { it.ok }}. " +
+            "Written before acting or answering starts, on average: ${every.sumOf { it.tokens } / every.size} tokens, " +
+            "%.1f s here.".format(every.sumOf { it.ms } / every.size / 1000))
+        appendLine()
+        appendLine("Instructions: ${variant.system.split(' ').size} words.")
+        appendLine()
+        appendLine("| Request | Expected | Did, per run |")
+        appendLine("| --- | --- | --- |")
+        every.groupBy { it.case }.filter { (_, list) -> list.any { !it.appOk } }.forEach { (c, list) ->
+            appendLine("| ${shown(c)} | ${showExpected(c.expected)} | ${list.joinToString(" / ") { if (it.appOk) "right" else show(it.appGot) }} |")
+        }
+        appendLine()
     }
 
     /** What second tries changed: the same replies scored without and with them, for every run. */
@@ -223,18 +283,18 @@ class ModelEvalTest {
         }
     }
 
-    private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: Boolean = false): Reply {
+    private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: String? = null): Reply {
         val thinking = think != GranitePrompt.Think.OFF
         val body = buildString {
             append("{\"prompt\":").append(quote(prompt))
             append(",\"n_predict\":").append(if (thinking) 96 + ModelPrompts.THINKING_BUDGET else 96)
             append(",\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
             append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":").append(seed).append(",\"cache_prompt\":true")
-            append(",\"grammar\":").append(quote(if (mustCall) ModelPrompts.actionGrammar else ModelPrompts.grammar))
+            append(",\"grammar\":").append(quote(mustCall ?: ModelPrompts.grammar))
             // "<tool_call>" is a single token in Granite: the server wants it marked as kept.
             append(",\"preserved_tokens\":[").append(quote(ToolGrammar.TRIGGER)).append("]")
-            // A second try: the grammar applies from the first word.
-            if (mustCall) append("}")
+            // A second try, or deciding first: the grammar applies from the first word.
+            if (mustCall != null) append("}")
             // Thinking: only a call after "</think>" starts the grammar (a pattern trigger, type 2).
             else if (thinking) append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":2,\"value\":").append(quote(ToolGrammar.AFTER_THINKING)).append("}]}")
             else append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":1,\"value\":").append(quote(ToolGrammar.TRIGGER)).append("}]}")
