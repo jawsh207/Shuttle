@@ -343,7 +343,9 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   clock app registered); showing and turning off go to the clock app. Timers Shuttle starts
   are kept with their end time (`TimerLog`) to say what's left; a running timer can't be
   stopped by an app, so cancelling opens the clock's timers. Reminders (Shuttle's own) can be
-  listed and cancelled (`tools/Reminders.kt`).
+  listed and cancelled (`tools/Reminders.kt`). "Cancel tomorrow's
+  alarm" turns off the next alarm only if it really is tomorrow's; otherwise it's left on and
+  the clock app's list opens.
 - **Call history** (`tools/CallHistory.kt`): missed and recent calls from the call log; "call
   them back" hands the last caller's number to the call tool, which confirms first.
 - **Memory** (`engine/Memory.kt`, `tools/MemoryTools.kt`): facts the user asked to remember,

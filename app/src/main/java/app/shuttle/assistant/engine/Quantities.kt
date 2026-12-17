@@ -65,6 +65,13 @@ object Quantities {
      * "7 in the morning", "9 tonight", "7 o'clock", "half past 6", "quarter to 8",
      * "6 tomorrow morning". Returns null when it isn't a time.
      */
+    /**
+     * Whether an alarm at [next] is what someone means by "tomorrow's alarm" at [now]. In the
+     * small hours, before sleeping, that's the one later the same day.
+     */
+    fun isTomorrows(next: java.time.LocalDateTime, now: java.time.LocalDateTime): Boolean =
+        next.toLocalDate() == now.toLocalDate().plusDays(1) || (now.hour < 4 && next.toLocalDate() == now.toLocalDate() && next.hour >= 4)
+
     fun parseClock(raw: String): Clock? {
         var s = wordsToDigits(raw.lowercase().trim())
             .replace(Regex("\\b(today|tomorrow|tonight's)\\b"), " ")

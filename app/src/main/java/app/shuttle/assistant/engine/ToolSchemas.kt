@@ -181,6 +181,7 @@ object ToolSchemas {
                 Param("action", ParamType.STRING, "What to do.", options = listOf("next", "show", "cancel")),
                 Param("hour", ParamType.INTEGER, "The alarm's hour (0-23), to turn off a particular one.", required = false),
                 Param("minute", ParamType.INTEGER, "Its minute.", required = false),
+                Param("day", ParamType.STRING, "tomorrow, to turn off the next alarm only if it's tomorrow's.", required = false, options = listOf("tomorrow")),
                 Param("ambiguous", ParamType.STRING, "true when am or pm wasn't said.", required = false, options = listOf("true", "false")),
             ),
         ),

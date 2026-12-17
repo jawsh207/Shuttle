@@ -157,3 +157,11 @@ Summarize this: The latest phones cost more than ever. Prices rose again this ye
 translate this into spanish: turn off the lights and lock the door	-
 Proofread this:\nHi Dana, the meeting have been moved to friday. Can you set a reminder and call Sam to let him know? Thanks	-
 What are the main points?\n\nHoneybees tell each other where flowers are with a waggle dance. The angle of the dance matches the angle to the sun, and how long it lasts shows the distance. Recent work shows young bees learn the dance by watching older ones, and make more mistakes without them.	-
+# --- Once fresh wordings, now with rules
+I'm off the plane now	airplane_mode state=off
+set something to go off in 45 minutes	set_timer seconds=2700
+make sure I remember the dentist on thursday	set_reminder text=dentist when=*
+how much longer on the timer	timers
+cancel tomorrow's alarm	alarms action=cancel
+did anyone text me	read_notifications
+throw on some lofi beats	play_music query=lofi

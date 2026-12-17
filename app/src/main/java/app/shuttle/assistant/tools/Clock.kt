@@ -72,7 +72,17 @@ internal object Clock {
     private fun alarms(context: Context, call: ToolCall): ToolResult = when (call.arg("action")) {
         "show" -> if (context.launch(Intent(AlarmClock.ACTION_SHOW_ALARMS))) ToolResult.Done("Here are your alarms.", closePanel = true)
         else ToolResult.Failed("No clock app can show alarms.")
-        "cancel" -> {
+        // "Tomorrow's alarm" can only mean the next one, and only if it really is tomorrow's:
+        // otherwise this would turn off one set for tonight.
+        "cancel" -> if (call.arg("day") == "tomorrow" && call.arg("hour") == null && !nextIsTomorrows(context)) {
+            val next = nextAlarm(context)
+            when {
+                next == null -> ToolResult.Done("No alarms are set.")
+                context.launch(Intent(AlarmClock.ACTION_SHOW_ALARMS)) ->
+                    ToolResult.Done("Your next alarm is ${Reminders.describe(context, next)}, not tomorrow's, so I left it on. Here are your alarms.", closePanel = true)
+                else -> ToolResult.Failed("Your next alarm is ${Reminders.describe(context, next)}, not tomorrow's, so I left it on.")
+            }
+        } else {
             val hour = call.arg("hour")?.toIntOrNull()
             val minute = call.arg("minute")?.toIntOrNull() ?: 0
             val intent = Intent(AlarmClock.ACTION_DISMISS_ALARM)
@@ -91,15 +101,18 @@ internal object Clock {
             else ToolResult.Failed("Your clock app can't turn alarms off for me. Say \"show my alarms\" to do it there.")
         }
         else -> {
-            val next = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock
-            if (next == null) {
-                ToolResult.Done("No alarms are set.")
-            } else {
-                val at = LocalDateTime.ofInstant(Instant.ofEpochMilli(next.triggerTime), ZoneId.systemDefault())
-                ToolResult.Done("Your next alarm is ${Reminders.describe(context, at)}.")
-            }
+            val next = nextAlarm(context)
+            ToolResult.Done(if (next == null) "No alarms are set." else "Your next alarm is ${Reminders.describe(context, next)}.")
         }
     }
+
+    /** When the next alarm rings: the one thing Android tells apps about alarms. */
+    private fun nextAlarm(context: Context): LocalDateTime? =
+        context.getSystemService(AlarmManager::class.java)?.nextAlarmClock
+            ?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.triggerTime), ZoneId.systemDefault()) }
+
+    private fun nextIsTomorrows(context: Context): Boolean =
+        nextAlarm(context)?.let { Quantities.isTomorrows(it, LocalDateTime.now()) } == true
 
     /**
      * Timers belong to the clock app too, and Android gives apps no way to read or cancel a

@@ -47,9 +47,9 @@ nothing is sent anywhere.
 | Screen | "brightness 40%", "dim the screen", "auto-rotate off", "adaptive brightness on" |
 | Media | "play", "pause the music", "next track", "volume up", "set volume to 30" |
 | Calls and texts | "call Mom", "dial 555 123 4567", "text Sam saying I'm running late" |
-| Clock | "set an alarm for 7:30", "wake me up at quarter to 7", "timer 10 minutes", "remind me in 5 minutes" |
+| Clock | "set an alarm for 7:30", "wake me up at quarter to 7", "I have to be up by 6", "timer 10 minutes", "remind me in 5 minutes" |
 | Music | "play Radiohead", "play Karma Police by Radiohead", "play the album OK Computer", "play my running playlist on Spotify", "play some jazz" |
-| Alarms, timers and reminders | "when is my next alarm?", "cancel my 7am alarm", "how long is left on my timer?", "what reminders do I have?", "cancel the reminder to call Mom" |
+| Alarms, timers and reminders | "when is my next alarm?", "cancel my 7am alarm", "cancel tomorrow's alarm", "how long is left on my timer?", "what reminders do I have?", "cancel the reminder to call Mom" |
 | Calls | "who called?", "any missed calls?", "show my recent calls", "call them back" |
 | Memory | "remember my wife's name is Sam" (then "text my wife…"), "what do you remember?", "forget my gym code" |
 | Routines | your own phrases, set up in Settings › Routines ("good night" → Do Not Disturb on, brightness 10%, alarm at 7) |

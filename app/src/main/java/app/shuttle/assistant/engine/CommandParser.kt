@@ -276,6 +276,11 @@ object CommandParser {
             switchCall("airplane_mode", "on")
         })
         add(Rule("(?:we\\s+|i\\s+|we've\\s+|i've\\s+|just\\s+)?(?:just\\s+)?landed(?:[,\\s].*)?") { switchCall("airplane_mode", "off") })
+        // Said as a whole, so "I'm off the plane and starving" or a story about a flight isn't it.
+        // The model tends to hear "plane" and turn airplane mode on.
+        add(Rule("(?:(?:i'm|i\\s+am|we're|we\\s+are)\\s+)?(?:just\\s+|finally\\s+)?(?:got\\s+)?(?:off|out\\s+of)\\s+(?:the|my|our)\\s+(?:plane|flight)|(?:the|my|our)\\s+(?:plane|flight)(?:\\s+has|'s)?\\s+(?:just\\s+)?landed") {
+            switchCall("airplane_mode", "off")
+        })
         add(Rule("stop\\s+$screen\\s+from\\s+(?:spinning|rotating|flipping|turning)(?:\\s+(?:the\\s+)?screen)?(?:\\s+around)?|stop\\s+(?:the\\s+)?screen\\s+(?:from\\s+)?(?:spinning|rotating|flipping)(?:\\s+around)?|(?:lock|keep)\\s+(?:the\\s+)?screen\\s+(?:upright|in\\s+portrait|from\\s+rotating)") {
             switchCall("auto_rotate", "off")
         })
@@ -303,15 +308,23 @@ object CommandParser {
         // Other ways of asking for things the rules below already understand: reworded and
         // handed to them.
         add(Rule("(?:i\\s+need|i\\s+want|get\\s+me|give\\s+me)\\s+an?\\s+alarm\\s+(.+)") { parse("set an alarm ${it.groupValues[1]}") })
+        // "Be up by half past five", "don't let me sleep past 8" ("I have to" is already trimmed).
+        add(Rule("(?:i've\\s+got\\s+to\\s+|i\\s+must\\s+)?(?:be\\s+up|be\\s+awake|wake\\s+up|get\\s+up)\\s+(?:by|at|before)\\s+(.+)|(?:don't|do\\s+not)\\s+let\\s+me\\s+(?:sleep(?:\\s+in)?|oversleep)\\s+(?:past|after|later\\s+than)\\s+(.+)") { m ->
+            alarm(m.groupValues[1].ifBlank { m.groupValues[2] })
+        })
+        add(Rule("(?:set|start)\\s+(?:something|it|one)\\s+to\\s+(?:go\\s+off|ring|beep|buzz)\\s+in\\s+(.+)|(?:beep|buzz)\\s+(?:me\\s+)?in\\s+(.+)") { m ->
+            Quantities.parseDuration(m.groupValues[1].ifBlank { m.groupValues[2] })?.let { timer("$it seconds") }
+        })
         add(Rule("time\\s+(?:my|the)\\s+.+?\\s+for\\s+(.+)") { parse("set a timer for ${it.groupValues[1]}") })
         add(Rule("(?:don't|do\\s+not)\\s+let\\s+me\\s+forget\\s+(?:to\\s+|about\\s+)?(.+)", verbatim = true) { parse("remind me to ${it.groupValues[1]}") })
+        add(Rule("make\\s+sure\\s+(?:that\\s+)?i\\s+(?:remember|don't\\s+forget)\\s+(?:to\\s+|about\\s+)?(.+)", verbatim = true) { parse("remind me to ${it.groupValues[1]}") })
         add(Rule("do\\s+i\\s+have\\s+(?:anything|something|any\\s+plans|plans|any\\s+meetings|meetings|any\\s+events|events)(?:\\s+(?:planned|scheduled|on))?\\s*(.*)") {
             parse("what's on my calendar ${it.groupValues[1]}".trim())
         })
         // "Put on Taylor Swift" is music; "put on airplane mode" isn't (the switch rules have it).
-        add(Rule("put\\s+on\\s+(?:some\\s+)?(.+)") { m ->
-            val what = m.groupValues[1]
-            if (Regex("\\b(mode|light|alarm|timer|reminder|wifi|bluetooth|data|hotspot|location|dnd|disturb|saver|vibrate|silent|speaker|flashlight|torch)\\b", IC).containsMatchIn(what)) null
+        add(Rule("put\\s+on\\s+(?:some\\s+)?(.+)|(?:throw|stick|chuck)\\s+on\\s+some\\s+(.+)|(?:put|throw|stick|chuck)\\s+some\\s+(.+?)\\s+on") { m ->
+            val what = m.groupValues.drop(1).first { it.isNotBlank() }
+            if (Regex("\\b(mode|lights?|clothes|shoes|jacket|coat|alarm|timer|reminder|wifi|bluetooth|data|hotspot|location|dnd|disturb|saver|vibrate|silent|speaker|flashlight|torch)\\b", IC).containsMatchIn(what)) null
             else parse("play $what")
         })
     }
@@ -466,9 +479,18 @@ object CommandParser {
         add(Rule("(?:show|open|list|see)\\s+(?:me\\s+)?$my(?:all\\s+)?alarms|(?:my|all)\\s+alarms") { alarmsCall("show") })
         add(Rule("(?:cancel|delete|remove|turn\\s+off|disable|dismiss|stop|skip|clear)\\s+$my(?:next\\s+)?(?:(.+?)\\s+)?alarm(?:\\s+(?:for|at)\\s+(.+))?") { m ->
             val time = m.groupValues[1].ifBlank { m.groupValues[2] }
-            if (time.isBlank()) alarmsCall("cancel") else alarmsCall("cancel", time.removePrefix("the "))
+            // "Tomorrow's alarm" has no time to look for: the clock tool checks the next one is tomorrow's.
+            if (Regex("tomorrow(?:\\s+morning)?(?:'s)?", IC).matches(time)) alarmsCall("cancel")?.with("day", "tomorrow")
+            else if (time.isBlank()) alarmsCall("cancel") else alarmsCall("cancel", time.removePrefix("the "))
         })
         add(Rule("(?:how\\s+(?:much|long)\\s+(?:time\\s+)?(?:is\\s+)?(?:left|remaining)(?:\\s+on\\s+(?:my|the)\\s+timer)?|how\\s+long\\s+until\\s+(?:my|the)\\s+timer(?:\\s+(?:goes\\s+off|ends|is\\s+done|rings))?|(?:check|what's|whats|what\\s+is)\\s+(?:on\\s+)?$my\\s*timers?|time\\s+left(?:\\s+on\\s+(?:my|the)\\s+timer)?)") { ToolCall("timers", mapOf("action" to "check")) })
+        // "How much longer on the timer", "how long has my egg timer got left", "is the timer nearly done".
+        val timer = "(?:(?:my|the|that)\\s+)?(?:[\\w-]+\\s+){0,2}?timer"
+        add(Rule("how\\s+(?:much\\s+(?:longer|time|more\\s+time)|many\\s+(?:more\\s+)?minutes|long)(?:\\s+(?:is|are|do\\s+i\\s+have|have\\s+i\\s+got))?(?:\\s+(?:left|remaining))?\\s+(?:on|for|until|till|before)\\s+$timer(?:\\s+(?:goes\\s+off|ends|is\\s+(?:done|up)|rings|finishes))?|" +
+            "how\\s+(?:long|much(?:\\s+time)?)\\s+(?:has|does|is)\\s+$timer\\s+(?:(?:got|have)(?:\\s+(?:left|to\\s+go))?|left)|" +
+            "(?:has|does)\\s+$timer\\s+(?:got|have)\\s+(?:long|much(?:\\s+time)?)(?:\\s+(?:left|to\\s+go))?|" +
+            "is\\s+$timer\\s+(?:nearly|almost|about)\\s+(?:done|finished|up|over)|" +
+            "when\\s+(?:does|will|is)\\s+$timer\\s+(?:go\\s+off|going\\s+off|end|finish|ring|done|up)") { ToolCall("timers", mapOf("action" to "check")) })
         add(Rule("(?:show|open|see)\\s+(?:me\\s+)?$my\\s*timers?") { ToolCall("timers", mapOf("action" to "show")) })
         add(Rule("(?:cancel|stop|delete|remove|end|clear|turn\\s+off|dismiss|kill)\\s+$my(?:all\\s+(?:my\\s+|the\\s+)?)?timers?") { ToolCall("timers", mapOf("action" to "cancel")) })
         add(Rule("(?:what|which)\\s+reminders\\s+(?:do\\s+i\\s+have|are\\s+set)|(?:show|list|read|check|what\\s+are)\\s+(?:me\\s+)?$my\\s*reminders|(?:my|any)\\s+reminders|do\\s+i\\s+have\\s+any\\s+reminders") { ToolCall("reminders", mapOf("action" to "list")) })
@@ -507,7 +529,7 @@ object CommandParser {
         })
 
         // Calendar: adding (before notes, so "add X to my calendar" isn't a note).
-        val cal = "(?:my\\s+|the\\s+)?(?:calendar|schedule|agenda)"
+        val cal = "(?:my\\s+|the\\s+)?(?:calendar|schedule|agenda|diary)"
         add(Rule("(?:add|put|schedule)\\s+(.+?)\\s+(?:to|on|in)\\s+$cal(?:\\s+(?:for\\s+)?(.+))?", verbatim = true) {
             ToolCall("add_event", buildMap { put("title", it.groupValues[1].trim()); it.groupValues[2].takeIf { w -> w.isNotBlank() }?.let { w -> put("when", w.trim()) } })
         })
@@ -527,6 +549,7 @@ object CommandParser {
         add(Rule("what\\s+do\\s+i\\s+have(?:\\s+(?:going\\s+)?on)?(?:\\s+planned)?$day") { events(it) })
         add(Rule("(?:do\\s+i\\s+have|any|are\\s+there\\s+any)\\s+(?:events|meetings|appointments|plans)$day") { events(it) })
         add(Rule("am\\s+i\\s+(?:free|busy)$day") { events(it) })
+        add(Rule("(?:is\\s+there|have\\s+i\\s+got|do\\s+i\\s+have|got)\\s+(?:anything|something|much)\\s+(?:on|in)\\s+$cal$day") { events(it) })
         add(Rule("(?:my|today's|tomorrow's)\\s+(?:calendar|schedule|agenda)") { m -> events(m).let { c -> if (m.value.startsWith("tomorrow")) c.with("day", "tomorrow") else c } })
 
         // Notifications and messages.
@@ -538,6 +561,7 @@ object CommandParser {
         add(Rule("(?:read|check|show|show me|read me|go through|what are)\\s+(?:me\\s+)?(?:my\\s+|the\\s+)?(?:new\\s+|latest\\s+|recent\\s+|unread\\s+)?$msgs$from") { read(it) })
         add(Rule("(?:any|do\\s+i\\s+have\\s+any|have\\s+i\\s+got\\s+any|did\\s+i\\s+get\\s+any)\\s+(?:new\\s+)?$msgs$from") { read(it) })
         add(Rule("what\\s+did\\s+i\\s+miss") { read(it) })
+        add(Rule("(?:did|has|have)\\s+(?:anyone|anybody|someone|somebody)\\s+(?:text(?:ed)?|messaged?|writ(?:e|ten)(?:\\s+to)?|wrote(?:\\s+to)?)(?:\\s+me)?(?:\\s+(?:today|yet|back|recently|lately))?") { read(it) })
         add(Rule("what\\s+did\\s+(.+?)\\s+(?:say|send|text|write|message)(?:\\s+me)?") { m -> ToolCall("read_notifications", mapOf("from" to person(m.groupValues[1]))) })
         add(Rule("read\\s+(.+?)'s\\s+(?:messages?|texts?)") { m -> ToolCall("read_notifications", mapOf("from" to person(m.groupValues[1]))) })
         val say = "(?:saying|with|that|and say|and tell (?:him|her|them))"

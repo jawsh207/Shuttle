@@ -1,6 +1,7 @@
 package app.shuttle.assistant.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -561,5 +562,59 @@ class CommandParserTest {
         check("set a timer, 4 minutes, for the eggs", call("set_timer", "seconds" to "240", "label" to "eggs"))
         assertEquals("set_timer", CommandParser.parseAll("set a timer, 4 minutes, for the eggs").single().name)
         assertEquals("alarms", CommandParser.parse("what's my next alarm")?.name)
+    }
+
+    @Test fun checkingTimersAndAlarms() {
+        for (t in listOf(
+            "how much longer on the timer", "how long has my egg timer got left", "has my egg timer got long left", "is the timer nearly done",
+            "how many minutes left on my timer", "when does the pasta timer go off", "how much time is left on the timer", "how long until the timer goes off",
+        )) check(t, call("timers", "action" to "check"))
+        check("cancel tomorrow's alarm", call("alarms", "action" to "cancel", "day" to "tomorrow"))
+        check("turn off my alarm for tomorrow", call("alarms", "action" to "cancel", "day" to "tomorrow"))
+        check("cancel my alarm", call("alarms", "action" to "cancel"))
+        assertEquals("7", CommandParser.parse("cancel my 7 am alarm")?.args?.get("hour"))
+        check("what's a good egg timer", null)
+        check("how long is a basketball game", null)
+    }
+
+    @Test fun gettingUpAndGoingOff() {
+        check("I have to be up by half past five", call("set_alarm", "hour" to "5", "minute" to "30", "ambiguous" to "true"))
+        check("don't let me sleep past 8 am", call("set_alarm", "hour" to "8", "minute" to "0"))
+        check("set something to go off in 45 minutes", call("set_timer", "seconds" to "2700"))
+        check("buzz me in ten minutes", call("set_timer", "seconds" to "600"))
+        check("I want to get up by climbing", null)
+        assertEquals("set_reminder", CommandParser.parse("make sure I remember the dentist on thursday")?.name)
+        assertEquals("the dentist", CommandParser.parse("make sure I remember the dentist on thursday")?.args?.get("text"))
+        check("make sure I remember this", null)
+    }
+
+    @Test fun messagesCalendarAndMusicInOtherWords() {
+        check("did anyone text me", call("read_notifications"))
+        check("has anybody messaged me today", call("read_notifications"))
+        check("is there anything in my diary for friday", call("calendar_events", "day" to "friday"))
+        for (t in listOf("throw on some lofi beats", "put some lofi beats on")) {
+            assertEquals(t, "play_music", CommandParser.parse(t)?.name)
+            assertEquals(t, "lofi beats", CommandParser.parse(t)?.args?.get("query"))
+        }
+        check("put on airplane mode", call("airplane_mode", "state" to "on"))
+        assertTrue(CommandParser.parse("put some lights on")?.name != "play_music")
+        check("throw on a jacket", null)
+    }
+
+    @Test fun offThePlaneIsAirplaneModeOff() {
+        for (t in listOf("I'm off the plane now", "we're off the plane", "just got off my flight", "our plane has landed", "we landed"))
+            check(t, call("airplane_mode", "state" to "off"))
+        check("I had the worst flight of my life yesterday", null)
+        check("who got off the plane first", null)
+        check("I'm about to board my flight", call("airplane_mode", "state" to "on"))
+    }
+
+    @Test fun tomorrowsAlarm() {
+        val night = java.time.LocalDateTime.of(2026, 6, 15, 22, 0)
+        assertTrue(Quantities.isTomorrows(night.withHour(7).plusDays(1), night))
+        assertTrue(!Quantities.isTomorrows(night.withHour(23), night))
+        assertTrue(Quantities.isTomorrows(night.withHour(7), night.withHour(1)))
+        assertTrue(!Quantities.isTomorrows(night.withHour(23), night.withHour(14)))
+        assertTrue(!Quantities.isTomorrows(night.plusDays(2), night))
     }
 }

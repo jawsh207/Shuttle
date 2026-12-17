@@ -17,7 +17,7 @@ make it so I can see the keyboard in the dark	flashlight state=on | dark_mode st
 my friend needs internet from my phone	hotspot state=on
 stop the phone from knowing my location	location state=off
 put the phone in plane mode	airplane_mode state=on
-I'm off the plane now	airplane_mode state=off
+wheels are down, reconnect me	airplane_mode state=off
 turn the volume all the way down	volume action=set percent=0 | volume action=down | ringer_mode mode=silent
 mute my phone	ringer_mode mode=silent | volume action=mute
 # --- Follow-ups in new words
@@ -27,22 +27,22 @@ flip it back	wifi state=on	turn off wifi || Wi-Fi off.
 push it to 7:30	set_alarm hour=7 minute=30	set an alarm for 7 || Alarm set for 7:00 AM.
 # --- Clock and reminders
 wake me up at quarter past five	set_alarm hour=5 minute=15
-set something to go off in 45 minutes	set_timer seconds=2700
-make sure I remember the dentist on thursday	set_reminder text=dentist when=*
-how much longer on the timer	timers
-cancel tomorrow's alarm	alarms action=cancel
+I need a shout in 45 minutes	set_timer seconds=2700 | set_reminder when=*
+jog my memory about the dentist on thursday	set_reminder text=dentist when=*
+how far along is my countdown	timers
+kill the alarm I've got in the morning	alarms action=cancel
 get me up at 6 tomorrow	set_alarm hour=6
 # --- People
 phone my sister	call contact=sister
 get grandma on the phone	call contact=grandma
 send a quick text to Ben saying running late	send_sms contact=ben message=late | send_sms text=ben
 shoot Maria a message that dinner is ready	send_sms contact=maria message=dinner | send_sms text=maria
-did anyone text me	read_notifications
+have I heard from anybody today	read_notifications
 what's Chris's email	contact_info contact=chris field=email
 # --- Apps and media
 fire up youtube	open_app name=youtube
 bring up the camera	camera mode=photo | open_app name=camera
-throw on some lofi beats	play_music query=lofi
+I'm in the mood for some lofi	play_music query=lofi
 next song please	media action=next
 stop the music	media action=pause
 # --- Information
