@@ -18,6 +18,7 @@ import app.shuttle.assistant.engine.ChatDigest
 import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.CONFIRMED
 import app.shuttle.assistant.engine.FollowUps
+import app.shuttle.assistant.engine.GivenText
 import app.shuttle.assistant.engine.InstantAnswers
 import app.shuttle.assistant.engine.Memory
 import app.shuttle.assistant.engine.Router
@@ -57,8 +58,10 @@ import java.util.concurrent.Executors
  * requested by the model, for a question plainly about now, or after the model answers "I
  * don't have real-time information": see SearchHints) runs in the background, then the model
  * answers from the results,
- * which are listed as sources under the answer; without the model, the results are shown. Before the model is downloaded, the
- * answer says so and points to Settings.
+ * which are listed as sources under the answer; if the search fails, it answers from what it knows
+ * and the card says nothing was checked. Without the model, the results are shown. Text given to
+ * work on (pasted or shared, see GivenText) is never searched for automatically. Before the model
+ * is downloaded, the answer says so and points to Settings.
  * Tools are run with the activity as context so they can open panels and other apps over it.
  *
  * In the launcher's chat, [attach] connects a [ChatStore] and every change is saved straight
@@ -321,9 +324,10 @@ class AssistantViewModel : ViewModel() {
                 var query = route.query
                 // "search it": the question asked before this one.
                 if (route.refersBack) {
-                    val previous = exchanges.lastOrNull { it.asked.isNotBlank() }?.asked
+                    // Not when that was a pasted or shared text: it isn't a search.
+                    val previous = exchanges.lastOrNull { it.asked.isNotBlank() }?.takeUnless { isGiven(it) }?.asked
                     if (previous == null) {
-                        exchanges += Exchange(nextId++, asked, ToolResult.Failed("Search for what? Ask your question and I'll look it up."))
+                        exchanges += Exchange(nextId++, asked, ToolResult.Failed("Search for what? Say it in a few words and I'll look it up."))
                         persist()
                         return after(false)
                     }
@@ -353,6 +357,9 @@ class AssistantViewModel : ViewModel() {
 
     private var stopped = false
     private val STOPPED = "Stopped."
+
+    /** How the note under an answer starts when its search failed; left out of what the model reads back. */
+    private val UNCHECKED = "I couldn't check this online"
 
     /** Stops the model mid-reply, even while it's still reading; what it wrote so far stays. */
     fun stopThinking() {
@@ -493,6 +500,9 @@ class AssistantViewModel : ViewModel() {
         }
     }
 
+    /** Whether [e] gave the model a text to work on: shared, or pasted into the message. */
+    private fun isGiven(e: Exchange) = e.fullText != null || GivenText.isGiven(e.asked)
+
     private fun searchCall(query: String) =
         "<tool_call>\n<function=web_search>\n<parameter=query>\n$query\n</parameter>\n</function>\n</tool_call>"
 
@@ -505,10 +515,15 @@ class AssistantViewModel : ViewModel() {
         round: Int,
         sources: List<Source>,
         after: (Boolean) -> Unit,
+        /** Why nothing could be checked online, when a search failed; shown under the answer. */
+        unchecked: String? = null,
     ) {
+        // Working on a given text, the answer is about that text: its words don't make it a
+        // command, a claim of having done something, or a reason to search.
+        val given = listOf(placeholderId).firstOrNull { it.id == placeholderId }?.let(::isGiven) ?: GivenText.isGiven(asked)
         // Phone commands the quick rules missed get a moment of thought first: the model picks
         // the right tool far more often that way. Answers to search results don't need it.
-        val think = round == 0 && ThinkHints.shouldThink(asked, afterCommand = lastWasCommand(placeholderId))
+        val think = round == 0 && !given && ThinkHints.shouldThink(asked, afterCommand = lastWasCommand(placeholderId))
         val mode = if (think) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
         val prompt = GranitePrompt.build(
             ModelPrompts.system(), ModelPrompts.tools, messages,
@@ -517,7 +532,8 @@ class AssistantViewModel : ViewModel() {
         // Before searching, an answer stays hidden until its first sentence is written: one that
         // turns out to be "I don't have real-time information…" is stopped there and replaced by
         // a search, without ever showing.
-        val mayDefer = round == 0
+        // Only for a short question, which can be searched as it stands.
+        val mayDefer = round == 0 && !given && GivenText.isShortQuestion(asked)
         var showing = !mayDefer
         val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw)) }
         val thinks = mode != GranitePrompt.Think.OFF
@@ -527,7 +543,7 @@ class AssistantViewModel : ViewModel() {
             shouldStop = stopForSearch, thinking = thinks,
         ) { event ->
             when (event) {
-                is LocalModel.Event.Status -> replace(placeholderId) { it.copy(status = if (round > 0) "Reading the results…" else event.text) }
+                is LocalModel.Event.Status -> replace(placeholderId) { it.copy(status = if (round > 0 && unchecked == null) "Reading the results…" else event.text) }
                 is LocalModel.Event.Text -> {
                     val visible = GranitePrompt.visibleText(event.raw)
                     if (!showing && SearchHints.showable(visible) && !SearchHints.isDeferralStart(visible)) showing = true
@@ -543,15 +559,16 @@ class AssistantViewModel : ViewModel() {
                     val text = GranitePrompt.visibleText(event.raw)
                     val calls = GranitePrompt.toolCalls(event.raw).mapNotNull(ModelPrompts::sanitize)
                     val search = calls.firstOrNull { it.name == "web_search" }
-                    if (search != null && round == 0 && !stopped) {
-                        val query = search.args["query"]?.takeIf { it.isNotBlank() } ?: asked
+                    // The model's own search words; a given text is never used in their place.
+                    val query = search?.args?.get("query")?.takeIf { it.isNotBlank() } ?: if (given) null else SearchHints.queryFor(asked)
+                    if (search != null && query != null && round == 0 && !stopped) {
                         return@generate searchThenAnswer(context, model, messages, placeholderId, query, event.raw.trim(), after)
                     }
                     // "I don't have real-time information" or "want me to search?": search now and
                     // answer again, instead of making the user ask twice.
-                    if (round == 0 && !stopped && calls.isEmpty() && (SearchHints.isDeferral(text) || (!showing && SearchHints.isDeferralStart(text)))) {
-                        val query = SearchHints.queryFor(asked)
-                        return@generate searchThenAnswer(context, model, messages, placeholderId, query, searchCall(query), after)
+                    if (mayDefer && !stopped && calls.isEmpty() && (SearchHints.isDeferral(text) || (!showing && SearchHints.isDeferralStart(text)))) {
+                        val words = SearchHints.queryFor(asked)
+                        return@generate searchThenAnswer(context, model, messages, placeholderId, words, searchCall(words), after)
                     }
                     thinking = false
                     val actions = calls.filter { it.name != "web_search" }
@@ -563,9 +580,10 @@ class AssistantViewModel : ViewModel() {
                             persist()
                             return@generate after(false)
                         }
+                        val note = unchecked?.takeIf { !stopped }?.let { "\n\n*$it*" }.orEmpty()
                         replace(placeholderId) {
                             it.copy(
-                                result = ToolResult.Done(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }, sources = sources),
+                                result = ToolResult.Done(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." } + note, sources = sources),
                                 thinking = false,
                                 fromModel = text.isNotBlank(),
                                 timing = event.timing,
@@ -587,7 +605,10 @@ class AssistantViewModel : ViewModel() {
         }
     }
 
-    /** Searches, then has the model answer from the results (shown as sources under it). */
+    /**
+     * Searches, then has the model answer from the results (shown as sources under it). When
+     * the search fails the model still answers, from what it knows, with the reason noted.
+     */
     private fun searchThenAnswer(
         context: Context,
         model: ModelManager.State.Ready,
@@ -606,17 +627,11 @@ class AssistantViewModel : ViewModel() {
                 persist()
                 return@searchWeb after(false)
             }
-            if (error != null) {
-                replace(placeholderId) { it.copy(result = ToolResult.Failed(error), thinking = false) }
-                thinking = false
-                persist()
-                return@searchWeb after(false)
-            }
             val found = results.orEmpty()
             val next = messages +
                 GranitePrompt.Message(GranitePrompt.Role.ASSISTANT, call) +
-                GranitePrompt.Message(GranitePrompt.Role.TOOL, SearchResults.forModel(query, found))
-            generateStep(context, asked, model, next, placeholderId, round = 1, sources = found.map { Source(it.title, it.url) }, after = after)
+                GranitePrompt.Message(GranitePrompt.Role.TOOL, if (error != null) SearchResults.FAILED else SearchResults.forModel(query, found))
+            generateStep(context, asked, model, next, placeholderId, round = 1, sources = found.map { Source(it.title, it.url) }, after = after, unchecked = error)
         }
     }
 
@@ -664,9 +679,9 @@ class AssistantViewModel : ViewModel() {
                 val near = if (SearchKinds.kind(query) == SearchKinds.Kind.PLACE) appContext?.let { WeatherTool.approximateLocation(it) } else null
                 WebSearch.search(query, near) to null
             } catch (_: WebSearch.Blocked) {
-                null to "Shuttle isn't allowed to use the network, so it can't search. Turn on its Network permission in App info."
+                null to "$UNCHECKED: Shuttle isn't allowed to use the network. Turn on its Network permission in App info."
             } catch (e: Exception) {
-                null to "The search didn't work (${e.message ?: "no connection"}). Check your connection and try again."
+                null to "$UNCHECKED: the search didn't work (${e.message ?: "no connection"})."
             }
             mainThread.post { done(results, error) }
         }
@@ -676,7 +691,7 @@ class AssistantViewModel : ViewModel() {
     private fun conversation(): List<GranitePrompt.Message> {
         // Only real answers are context. Shuttle's own notes (errors, "Stopped.", "the model
         // isn't downloaded") would just be copied into the next reply.
-        fun answerOf(e: Exchange) = if (e.result is ToolResult.Failed || e.thinking || e.result.text == STOPPED) "" else e.result.text.trim()
+        fun answerOf(e: Exchange) = if (e.result is ToolResult.Failed || e.thinking || e.result.text == STOPPED) "" else e.result.text.substringBefore("\n\n*$UNCHECKED").trim()
         fun cost(e: Exchange) = (e.fullText ?: e.asked).length + answerOf(e).length
         // The window of earlier chat starts at [historyFrom] and only ever moves forward, in
         // big steps: when it outgrows the budget, the oldest turns are dropped until it's down

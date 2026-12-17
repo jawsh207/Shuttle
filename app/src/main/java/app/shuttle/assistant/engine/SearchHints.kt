@@ -6,7 +6,9 @@ package app.shuttle.assistant.engine
  * real-time information" or "would you like me to search?". So Shuttle searches first for
  * questions that are plainly about now ([isCurrent]), and when an answer turns out to be one
  * of those deferrals ([isDeferral]) it searches and asks again rather than making the user
- * repeat themselves. Pure Kotlin, so it's unit-tested.
+ * repeat themselves. Neither applies to text given to work on ([GivenText]), and no search is
+ * ever longer than [cap] allows, so a pasted message can't be sent out whole. Pure Kotlin, so
+ * it's unit-tested.
  */
 object SearchHints {
 
@@ -94,6 +96,19 @@ object SearchHints {
     fun refersBack(query: String): Boolean =
         query.trim().lowercase().removeSuffix("?").removeSuffix(".").trim() in
             setOf("it", "that", "this", "for it", "for that", "for this", "it up", "that up", "that for me", "it for me", "for me")
+
+    private const val MAX_QUERY = 120
+
+    /**
+     * Search words cut to a sensible length, at a word. Applied to every search just before it's
+     * sent (`search/WebSearch.kt`), whoever wrote it.
+     */
+    fun cap(query: String): String {
+        val q = query.replace(Regex("\\s+"), " ").trim()
+        if (q.length <= MAX_QUERY) return q
+        val cut = q.take(MAX_QUERY)
+        return if (q[MAX_QUERY] == ' ') cut else cut.substringBeforeLast(' ', cut)
+    }
 
     /** The question as a search: without "can you tell me", "hey shuttle" and the like. */
     fun queryFor(question: String): String = question.trim()

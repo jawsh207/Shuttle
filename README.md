@@ -123,7 +123,7 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
 
 For anything current ("who's the current president of France?", "latest GrapheneOS release")
 the model searches the web first and answers from the results, which are listed as **Sources**
-under the answer; tap one to open it. Questions plainly about now (news, scores, prices, who holds an office) are searched
+under the answer; tap one to open it. Short questions plainly about now (news, scores, prices, who holds an office) are searched
 straight away, and if the model ever answers "I don't have real-time information" instead,
 Shuttle searches and answers again rather than asking you to. You can also ask outright:
 "search for…", "look up…",
@@ -135,9 +135,13 @@ themselves.
   is; settled facts ("who was Ada Lovelace?") from Wikipedia; news, prices, scores and anything
   else from DuckDuckGo's plain-HTML results, then Wikipedia (in the phone's language). No
   account, key or server of Shuttle's own.
-- **What's sent:** only the search words, never the rest of the chat. For a place question,
+- **What's sent:** only the search words (at most 120 characters), never the rest of the chat.
+  Text you paste or share to work on isn't searched for automatically; if the model decides a
+  search would help, it writes a few words of its own. For a place question,
   also a box of about 25 km around the phone's location, rounded to about a kilometre (only
   with the Location permission; without it, place questions use the web search).
+- **When a search fails:** the model answers from what it knows, with a note that it couldn't
+  be checked online.
 - **Limits:** DuckDuckGo sometimes answers with a "prove you're not a robot" page instead of
   results, especially to unusual networks; Shuttle then uses Wikipedia alone. Sources aren't
   kept when a chat is saved, only the answer.

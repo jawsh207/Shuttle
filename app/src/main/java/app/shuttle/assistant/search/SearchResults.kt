@@ -64,6 +64,13 @@ object SearchResults {
         .replace(Regex("&#x([0-9a-fA-F]+);")) { m -> m.groupValues[1].toIntOrNull(16)?.let { String(Character.toChars(it)) } ?: m.value }
 
     /**
+     * What the model reads back when the search itself failed, so the user still gets an answer.
+     * The app adds its own note that nothing was checked online.
+     */
+    const val FAILED = "The web search didn't work, so nothing could be checked online. Answer from your own knowledge " +
+        "as well as you can. If the answer depends on current information you don't have, say so plainly instead of guessing."
+
+    /**
      * What the model reads back from a search: numbered results with their site, kept to
      * about [budget] characters, with a reminder to answer from them and mention sources.
      */

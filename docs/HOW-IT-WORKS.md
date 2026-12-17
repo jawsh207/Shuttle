@@ -162,6 +162,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
 - **Phone actions report what really happened.** When the model asks for a phone tool, only
   the tool's own result is shown, never the model's words about it: those are written before
   anything runs, and could claim "Dark mode is off" when it wasn't.
+- **Text to work on.** A pasted article, or "translate this: …", goes straight to the model
+  (`engine/GivenText.kt`): no quick rules, no thinking first, no automatic search, and its answer
+  is never replaced, because a long text contains the words those rules look for. It counts as
+  given text when it's over 240 characters, over 120 with line breaks, or starts by asking for
+  work on the text after it. Shared text is treated the same. A long message being dictated
+  ("text Mom saying…", a note, an email, a reminder) is still a command.
 - **Saying yes to an offer.** When the model offers a phone action and asks ("I'll turn off
   cellular data. Would you like me to?"), a plain "yes" does exactly that straight away, if
   it's something the quick rules understand (`engine/Offers.kt`); otherwise the "yes" goes to
@@ -251,11 +257,15 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   back to the model as the tool's answer, and it writes the reply from them, with the pages
   listed as sources under it. One search per question. Shuttle doesn't wait to be told, either
   (`engine/SearchHints.kt`): a question plainly about now (news, scores, prices, who holds an
-  office, new releases, a recent year) is searched first, and an answer that turns out to be
+  office, new releases, a recent year) is searched first if it's short (up to 160 characters), and an answer that turns out to be
   "I don't have real-time information" or "want me to search?" is replaced by a search and a
   fresh answer. To keep that from showing, an answer stays hidden (the card shows the model
   thinking) until its first sentence is written; one that starts as a deferral is stopped
-  right there and the search runs instead. "Search it" or "look it up" searches the question asked before. Only the search words are sent. Before
+  right there and the search runs instead. "Search it" or "look it up" searches the question asked before,
+  unless that was a pasted or shared text. Only the search words are sent, cut to 120 characters
+  whoever wrote them, so a pasted text can't go out whole. Wikipedia and OpenStreetMap are told
+  that Shuttle is asking, as both require. If the search fails, the model answers from what it
+  knows, and a note under the answer says it couldn't be checked online and why. Before
   the model is downloaded, a search shows the results themselves.
 - **Follow-ups to a command.** "Turn it off", "switch it back on", "it's still on", "that
   didn't work" and "try again" act on the last phone command (`engine/FollowUps.kt`): "it's
@@ -396,6 +406,7 @@ timers are created in your own clock app, which rings them.
 | --- | --- |
 | `MainActivity.kt` | Launcher entry: the full-screen chat, with Settings over it |
 | `ui/ChatScreen.kt` | Full-screen chat: search bar, saved-chat list, new chat, settings gear, greeting and suggestions |
+| `engine/GivenText.kt` | Telling a pasted text to work on from a question or command |
 | `engine/SearchHints.kt` | When to search without being asked: current questions, "I can't know" answers, "search it" |
 | `search/WebSearch.kt` | Searching: the source that fits first, then DuckDuckGo's HTML results and Wikipedia |
 | `engine/SearchKinds.kt`, `search/OsmPlaces.kt` | Sorting a question to a source; nearby places and opening hours from OpenStreetMap |

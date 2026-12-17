@@ -40,6 +40,13 @@ class SearchHintsTest {
         assertTrue(SearchHints.showable("x".repeat(230)))
     }
 
+    @Test fun searchesAreNeverLong() {
+        assertEquals("GrapheneOS release", SearchHints.cap(" GrapheneOS\n release "))
+        val cut = SearchHints.cap("several words here ".repeat(40))
+        assertTrue(cut, cut.length <= 120 && cut.substringAfterLast(' ') in setOf("several", "words", "here"))
+        assertEquals(120, SearchHints.cap("x".repeat(5000)).length)
+    }
+
     @Test fun searchingBack() {
         assertTrue(SearchHints.refersBack("it"))
         assertTrue(SearchHints.refersBack("that up"))

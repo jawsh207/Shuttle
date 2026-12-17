@@ -7,7 +7,8 @@ package app.shuttle.assistant.engine
  * Granite 4.2 picks tools far more reliably when it reasons first, but thinking costs time
  * on a phone, so only requests that look like phone commands get it: ones that mention a
  * setting, app, contact, alarm and the like, and short follow-ups right after a command
- * ("turn it back on"). Questions, explanations and writing go straight to the answer.
+ * ("turn it back on"). Questions, explanations and writing go straight to the answer, and so
+ * does text given to work on ([GivenText]): a long text contains some of these words anyway.
  */
 object ThinkHints {
 
@@ -34,7 +35,7 @@ object ThinkHints {
     /** [afterCommand]: the previous exchange in this chat was a phone action. */
     fun shouldThink(request: String, afterCommand: Boolean = false): Boolean {
         val t = request.trim()
-        if (t.isEmpty()) return false
+        if (t.isEmpty() || GivenText.isGiven(t)) return false
         // After a command, a short reply that points back at it ("turn it back", "same for
         // that", "yes please") thinks; a fresh question that just happens to be short doesn't.
         if (afterCommand && t.split(Regex("\\s+")).size <= 8 && pointsBack.containsMatchIn(t)) return true

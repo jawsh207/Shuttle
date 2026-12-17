@@ -102,7 +102,7 @@ class ModelEvalTest {
             val cols = line.split('\t')
             val expected = cols[1].trim().takeIf { it != "-" }?.split(" | ")?.map { alt -> alt.trim().split(" ; ").map(::parseCall) }
             val earlier = cols.getOrNull(2)?.split(" || ")?.map { it.trim() }.orEmpty()
-            Case(if (fresh) "Fresh: $section" else section, cols[0].trim(), expected, earlier, fresh)
+            Case(if (fresh) "Fresh: $section" else section, cols[0].trim().replace("\\n", "\n"), expected, earlier, fresh)
         }
     }
 
@@ -215,6 +215,9 @@ class ModelEvalTest {
         append('"')
     }
 
+    /** A request for a table cell: one line, and not a whole pasted article. */
+    private fun shown(c: Case) = c.request.replace('\n', ' ').let { if (it.length > 100) it.take(100) + "…" else it }
+
     private fun showExpected(e: List<List<ToolCall>>?) = if (e == null) "(answer)" else e.joinToString(" or ") { show(it) }
 
     private fun show(calls: List<ToolCall>?) =
@@ -267,7 +270,7 @@ class ModelEvalTest {
             appendLine("| Request | Handled by | Expected | Did |")
             appendLine("| --- | --- | --- | --- |")
             appFailed.forEach { o ->
-                val asked = (if (o.case.earlier.isNotEmpty()) "(after \"${o.case.earlier.first()}\") " else "") + o.case.request
+                val asked = (if (o.case.earlier.isNotEmpty()) "(after \"${o.case.earlier.first()}\") " else "") + shown(o.case)
                 appendLine("| $asked | ${o.route} | ${showExpected(o.case.expected)} | ${show(o.appGot)} |")
             }
         }
@@ -280,7 +283,7 @@ class ModelEvalTest {
             appendLine("| --- | --- | --- | --- |")
             failed.forEach { o ->
                 val reply = GranitePrompt.visibleText(o.raw).replace('\n', ' ').replace("|", "\\|").take(90)
-                val asked = (if (o.case.earlier.isNotEmpty()) "(after \"${o.case.earlier.first()}\") " else "") + o.case.request
+                val asked = (if (o.case.earlier.isNotEmpty()) "(after \"${o.case.earlier.first()}\") " else "") + shown(o.case)
                 appendLine("| $asked | ${showExpected(o.case.expected)} | ${show(o.got)} | $reply |")
             }
         }

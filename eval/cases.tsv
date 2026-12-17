@@ -4,6 +4,7 @@
 #   separated by " ; ", and other acceptable answers after " | ". (The quick rules send a text's
 #   name and message together as "text"; the phone splits them by the contacts it has.) "key=*" means any value. Values compare without case; free text passes
 #   when it contains the expected words.
+#   \n in a request is a line break, for pasted text.
 # earlier turns: user and assistant lines alternating, separated by " || ".
 # Calls are compared after ModelPrompts.sanitize, so set_switch is named by its setting.
 #
@@ -149,3 +150,10 @@ help me write a thank you note to my neighbor	-
 who painted the mona lisa	-
 how far is the moon	-
 what year did world war two end	-
+# --- Pasted text: work on it, no tool and no search
+Summarize this\n\nThe city council voted on Tuesday to approve a new bus line connecting the harbor to the university. Officials announced that construction will begin in 2027. The old tram has been cancelled, and residents said the recent price of parking had pushed them to public transport.	-
+The city council voted on Tuesday to approve a new bus line connecting the harbor to the university. Officials announced that construction will begin in 2027. The old tram has been cancelled, and residents said the recent price of parking had pushed them to public transport.	-	Can you summarize the next message I send? || Sure, send it over and I'll summarize it.
+Summarize this: The latest phones cost more than ever. Prices rose again this year, and most buyers now keep a phone for four years.	-
+translate this into spanish: turn off the lights and lock the door	-
+Proofread this:\nHi Dana, the meeting have been moved to friday. Can you set a reminder and call Sam to let him know? Thanks	-
+What are the main points?\n\nHoneybees tell each other where flowers are with a waggle dance. The angle of the dance matches the angle to the sun, and how long it lasts shows the distance. Recent work shows young bees learn the dance by watching older ones, and make more mistakes without them.	-

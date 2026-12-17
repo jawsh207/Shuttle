@@ -4,7 +4,8 @@ import java.time.ZonedDateTime
 
 /**
  * Decides who handles a request: the quick rules, a follow-up to the last command, a "yes" to
- * the model's offer, a search, an instant answer, small talk, or the model.
+ * the model's offer, a search, an instant answer, small talk, or the model. Text given to work
+ * on ([GivenText]) skips all of that and goes to the model.
  *
  * Pure, so the app (`AssistantViewModel.submit`) and the model test (`ModelEvalTest`) take
  * exactly the same path: the test's whole-assistant score is the app's real behaviour, not a
@@ -39,6 +40,11 @@ object Router {
     }
 
     fun route(asked: String, before: Before, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): Route {
+        // Pasted text goes straight to the model: the words in it aren't a command or a search.
+        if (GivenText.isGiven(asked)) {
+            GivenText.dictated(asked)?.let { return Route.Run(listOf(it)) }
+            return if (before.modelReady) Route.Model(null) else Route.NoModel
+        }
         // "Yes" to the model offering a phone action: exactly that, when the quick rules know it.
         if (before.lastModelText != null && Replies.yesNo(asked) == Replies.Answer.YES) {
             Offers.call(before.lastModelText)?.let { return Route.Run(listOf(it)) }
@@ -64,7 +70,8 @@ object Router {
         if (!inModelChat) SmallTalk.reply(asked)?.let { return Route.Chat(it) }
         if (!before.modelReady) return Route.NoModel
         // Plainly about now (news, scores, prices, who holds an office): search first rather
-        // than let the model guess from what it learned in training.
-        return Route.Model(if (SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null)
+        // than let the model guess from what it learned in training. Only short questions: for a
+        // longer message the model decides, and writes the search words itself.
+        return Route.Model(if (GivenText.isShortQuestion(asked) && SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null)
     }
 }

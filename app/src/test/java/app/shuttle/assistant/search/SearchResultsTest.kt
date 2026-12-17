@@ -43,5 +43,6 @@ class SearchResultsTest {
         assertTrue(text, text.startsWith("Web results for \"pizza\":\n[1] Quick Pizza Dough & Sauce (example.com): Mix flour"))
         assertTrue(text, text.contains("[2] Pizza - Wikipedia (en.wikipedia.org)"))
         assertTrue(SearchResults.forModel("x", emptyList()).contains("No results"))
+        assertTrue(SearchResults.FAILED.contains("Answer from your own knowledge"))
     }
 }

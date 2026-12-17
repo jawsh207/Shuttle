@@ -1,5 +1,6 @@
 package app.shuttle.assistant.search
 
+import app.shuttle.assistant.engine.SearchHints
 import app.shuttle.assistant.engine.SearchKinds
 import org.json.JSONObject
 import java.io.IOException
@@ -25,7 +26,9 @@ import java.util.Locale
  * - **Wikipedia's search API**, in the phone's language when there is one. Always answers, and
  *   its article introductions are good for "who is…" and "what is…" questions.
  *
- * Only the search words are sent, nothing else from the chat. Runs on a background thread.
+ * Only the search words are sent, nothing else from the chat, and never more than a short
+ * query ([SearchHints.cap]). Wikipedia and OpenStreetMap are told which app is asking, as both
+ * require; Wikipedia limits apps that don't say. Runs on a background thread.
  * A phone that's online but can't reach either is assumed to have Shuttle's Network permission
  * off (GrapheneOS), which is reported as [Blocked].
  */
@@ -35,11 +38,15 @@ object WebSearch {
 
     private const val UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
+    /** Who's asking, with a way to reach the project, for the services that ask apps to say. */
+    private const val APP = "Shuttle/1.0 (https://github.com/jawsh207/Shuttle)"
+
     /**
-     * Results for [query], starting with the source that fits it; [near] is the phone's rounded
+     * Results for [words], starting with the source that fits it; [near] is the phone's rounded
      * location for place questions (null to skip OpenStreetMap). Throws [Blocked] or IOException.
      */
-    fun search(query: String, near: Pair<Double, Double>? = null): List<SearchResult> {
+    fun search(words: String, near: Pair<Double, Double>? = null): List<SearchResult> {
+        val query = SearchHints.cap(words)
         when (SearchKinds.kind(query)) {
             SearchKinds.Kind.PLACE -> {
                 val name = SearchKinds.placeName(query)
@@ -58,8 +65,7 @@ object WebSearch {
     }
 
     private fun osm(name: String, near: Pair<Double, Double>): List<SearchResult> {
-        // Nominatim asks apps to say who they are.
-        val (code, body) = get(OsmPlaces.url(name, near.first, near.second), "Shuttle assistant (https://github.com/jawsh207/Shuttle)")
+        val (code, body) = get(OsmPlaces.url(name, near.first, near.second), APP)
         if (code != 200) return emptyList()
         return OsmPlaces.parse(body)
     }
@@ -129,7 +135,7 @@ object WebSearch {
         val url = "https://$lang.wikipedia.org/w/api.php?action=query&format=json&formatversion=2" +
             "&generator=search&gsrlimit=$max&gsrsearch=" + URLEncoder.encode(query, "UTF-8") +
             "&prop=extracts%7Cinfo&inprop=url&exintro=1&explaintext=1&exchars=700&exlimit=$max"
-        val (code, body) = get(url)
+        val (code, body) = get(url, APP)
         if (code != 200) throw IOException("Wikipedia HTTP $code")
         val pages = JSONObject(body).optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
         return (0 until pages.length()).map { pages.getJSONObject(it) }
