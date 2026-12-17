@@ -11,7 +11,8 @@ import app.shuttle.assistant.engine.ToolSpec
  * parameter names that tool has, and, for fixed choices ("on", "off", "toggle"), one of
  * those values. So it can't invent a tool, misspell a setting or leave a call half-formed.
  * The native side applies it lazily (`shuttle_llm.cpp`), so ordinary answers aren't affected,
- * and after the last call the reply has to end.
+ * and after the last call the reply has to end. The exception is the second try after a reply
+ * that only said it would act: there it applies from the first word, so a call has to follow.
  *
  * Parameters may come in any order and required ones aren't enforced here: the tools
  * themselves ask for anything missing, which reads better than a model forced to guess.
@@ -26,6 +27,9 @@ object ToolGrammar {
      * grammar starts. A call the model only mentions while thinking doesn't trigger it.
      */
     const val AFTER_THINKING = "</think>[\\s\\S]*?(<tool_call>)"
+
+    /** Instead of a trigger: the whole reply has to be a call ([LocalModel.generate]'s mustCall). */
+    const val FROM_START = "^"
 
     fun of(specs: List<ToolSpec>): String = buildString {
         appendLine("root ::= block (ws block)* ws")

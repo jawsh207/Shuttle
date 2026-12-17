@@ -1,9 +1,11 @@
 package app.shuttle.assistant.llm
 
+import app.shuttle.assistant.engine.ActionClaims
 import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.Json
 import app.shuttle.assistant.engine.Offers
 import app.shuttle.assistant.engine.Router
+import app.shuttle.assistant.engine.SearchHints
 import app.shuttle.assistant.engine.ThinkHints
 import app.shuttle.assistant.engine.ToolCall
 import app.shuttle.assistant.engine.field
@@ -30,7 +32,8 @@ import java.time.ZonedDateTime
  * cases is under `SHUTTLE_EVAL_MIN` (0 to 1; default 0, report only).
  *
  * The sampling matches the phone's (temperature 0.3, top-p 0.95, min-p 0.05, a light repeat
- * penalty) with a fixed seed, so runs are comparable.
+ * penalty) with fixed seeds. Replies that only claim to act get the app's second try, and the
+ * report scores the same replies without and with it, over `SHUTTLE_EVAL_RUNS` runs.
  */
 class ModelEvalTest {
 
@@ -40,6 +43,11 @@ class ModelEvalTest {
         val case: Case, val ok: Boolean, val got: List<ToolCall>, val raw: String, val tokens: Int, val ms: Double, val thought: Boolean,
         /** The whole assistant: who handled it ([Router]) and what it did. */
         val route: String, val appGot: List<ToolCall>, val appOk: Boolean,
+        /** The calls from the second try, when the reply only claimed to act; null when there was none. */
+        val retry: List<ToolCall>?,
+        /** Whether the app would have been right without second tries. */
+        val appOkBefore: Boolean,
+        val retryOk: Boolean,
     )
     private data class Reply(val text: String, val tokens: Int, val ms: Double)
 
@@ -53,12 +61,14 @@ class ModelEvalTest {
             .let { if (limit > 0) it.take(limit) else it }
         val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
         report.parentFile?.mkdirs()
-        val outcomes = cases.map { c ->
+        fun routeOf(c: Case) = Router.route(c.request, beforeFor(c), ZonedDateTime.of(2026, 6, 15, 12, 30, 0, 0, ZoneId.of("America/New_York")))
+        fun score(c: Case, seed: Int): Outcome {
             val before = beforeFor(c)
-            val route = Router.route(c.request, before, ZonedDateTime.of(2026, 6, 15, 12, 30, 0, 0, ZoneId.of("America/New_York")))
+            val route = routeOf(c)
             val think = thinkFor(c, before)
+            val prompt = prompt(c, think)
             val reply = try {
-                complete(url!!, prompt(c, think), think)
+                complete(url!!, prompt, think, seed)
             } catch (e: Exception) {
                 // The server refused the request: say why on the run's page, not just here.
                 report.writeText("# Model test\n\nThe model server refused a request:\n\n```\n${e.message}\n```\n")
@@ -66,25 +76,43 @@ class ModelEvalTest {
             }
             val raw = reply.text
             val got = GranitePrompt.toolCalls(raw).mapNotNull(ModelPrompts::sanitize)
+            // The app's second try: it said it would act, called nothing, and now has to.
+            val said = GranitePrompt.visibleText(raw)
+            val retry = if (think != GranitePrompt.Think.OFF && got.isEmpty() && !SearchHints.isDeferral(said) && ActionClaims.shouldRetry(c.request, said)) {
+                GranitePrompt.toolCalls(complete(url, GranitePrompt.thenCall(prompt, raw), GranitePrompt.Think.OFF, seed, mustCall = true).text)
+                    .mapNotNull(ModelPrompts::sanitize)
+            } else null
             // What the app does with it: the quick rules' calls, a search, or the model's calls.
-            val appGot = when (route) {
+            fun appDoes(got: List<ToolCall>) = when (route) {
                 is Router.Route.Run -> route.calls
                 is Router.Route.Search -> listOf(ToolCall("web_search", mapOf("query" to route.query)))
                 is Router.Route.Model -> if (route.presearch != null) listOf(ToolCall("web_search", mapOf("query" to route.presearch))) else got
                 Router.Route.ModelFollowUp -> got
                 else -> emptyList()
             }
-            Outcome(
+            val appGot = appDoes(retry ?: got)
+            return Outcome(
                 c, matches(c.expected, got), got, raw, reply.tokens, reply.ms, think != GranitePrompt.Think.OFF,
                 route::class.simpleName ?: "?", appGot, matches(c.expected, appGot),
+                retry, matches(c.expected, appDoes(got)), retry != null && retry.isNotEmpty() && matches(c.expected, retry),
             )
         }
+        val outcomes = cases.map { score(it, FIRST_SEED) }
+        // The requests only the model handles in the app, again with other seeds: its replies
+        // vary from run to run by several cases, so one run can't show a small difference.
+        val runs = System.getenv("SHUTTLE_EVAL_RUNS")?.toIntOrNull()?.coerceIn(1, 5) ?: 1
+        val toModel = cases.filter { routeOf(it).let { r -> r is Router.Route.Model && r.presearch == null || r == Router.Route.ModelFollowUp } }
+        val again = (1 until runs).map { n -> toModel.map { score(it, FIRST_SEED + n) } }
         val passed = outcomes.count { it.ok }
         val share = passed.toDouble() / outcomes.size
-        report.writeText(markdown(outcomes))
+        report.writeText(markdown(outcomes) + retries(outcomes, again))
         println("Model test: $passed of ${outcomes.size} passed; whole assistant ${outcomes.count { it.appOk }}. Report: ${report.absolutePath}")
         val min = System.getenv("SHUTTLE_EVAL_MIN")?.toDoubleOrNull() ?: 0.0
         assertTrue("Only $passed of ${outcomes.size} passed (minimum ${(min * 100).toInt()}%)", share >= min)
+    }
+
+    private companion object {
+        const val FIRST_SEED = 7
     }
 
     private fun root(): File {
@@ -169,18 +197,46 @@ class ModelEvalTest {
         }
     }
 
-    private fun complete(url: String, prompt: String, think: GranitePrompt.Think): Reply {
+    /** What second tries changed: the same replies scored without and with them, for every run. */
+    private fun retries(first: List<Outcome>, again: List<List<Outcome>>): String = buildString {
+        appendLine()
+        appendLine("## Second tries: said it, called nothing, then had to")
+        appendLine()
+        appendLine("| Run | Second tries | Right call | Wrong call | App right without | App right with |")
+        appendLine("| --- | --- | --- | --- | --- | --- |")
+        fun row(name: String, list: List<Outcome>) {
+            val tried = list.filter { it.retry != null }
+            appendLine("| $name | ${tried.size} | ${tried.count { it.retryOk }} | ${tried.count { !it.retryOk }} | " +
+                "${list.count { it.appOkBefore }} / ${list.size} | ${list.count { it.appOk }} / ${list.size} |")
+        }
+        row("1, every case", first)
+        again.forEachIndexed { i, list -> row("${i + 2}, only cases the app sends to the model", list) }
+        val tried = (listOf(first) + again).flatten().filter { it.retry != null }
+        if (tried.isNotEmpty()) {
+            appendLine()
+            appendLine("| Request | Said | Expected | Second try | |")
+            appendLine("| --- | --- | --- | --- | --- |")
+            tried.forEach { o ->
+                val said = GranitePrompt.visibleText(o.raw).replace('\n', ' ').replace("|", "\\|").take(90)
+                appendLine("| ${shown(o.case)} | $said | ${showExpected(o.case.expected)} | ${show(o.retry)} | ${if (o.retryOk) "right" else "wrong"} |")
+            }
+        }
+    }
+
+    private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: Boolean = false): Reply {
         val thinking = think != GranitePrompt.Think.OFF
         val body = buildString {
             append("{\"prompt\":").append(quote(prompt))
             append(",\"n_predict\":").append(if (thinking) 96 + ModelPrompts.THINKING_BUDGET else 96)
             append(",\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
-            append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":7,\"cache_prompt\":true")
-            append(",\"grammar\":").append(quote(ModelPrompts.grammar))
+            append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":").append(seed).append(",\"cache_prompt\":true")
+            append(",\"grammar\":").append(quote(if (mustCall) ModelPrompts.actionGrammar else ModelPrompts.grammar))
             // "<tool_call>" is a single token in Granite: the server wants it marked as kept.
             append(",\"preserved_tokens\":[").append(quote(ToolGrammar.TRIGGER)).append("]")
+            // A second try: the grammar applies from the first word.
+            if (mustCall) append("}")
             // Thinking: only a call after "</think>" starts the grammar (a pattern trigger, type 2).
-            if (thinking) append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":2,\"value\":").append(quote(ToolGrammar.AFTER_THINKING)).append("}]}")
+            else if (thinking) append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":2,\"value\":").append(quote(ToolGrammar.AFTER_THINKING)).append("}]}")
             else append(",\"grammar_lazy\":true,\"grammar_triggers\":[{\"type\":1,\"value\":").append(quote(ToolGrammar.TRIGGER)).append("}]}")
         }
         val conn = URI(url.trimEnd('/') + "/completion").toURL().openConnection() as HttpURLConnection

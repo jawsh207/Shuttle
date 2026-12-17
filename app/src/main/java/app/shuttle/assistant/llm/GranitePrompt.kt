@@ -81,6 +81,19 @@ object GranitePrompt {
         append(if (think == Think.OFF) "<|im_start|>assistant\n<think></think>" else "<|im_start|>assistant\n<think>\n")
     }
 
+    private val trailingAside = Regex("\\s*(?:\\*?\\([^()]*\\)?\\*?|\\{[^{}]*\\}?|\\[[^\\[\\]]*\\]?)\\s*$")
+
+    /**
+     * The prompt for a second try when [reply] said it would do something but called nothing:
+     * the model's own words again, left open for the call that should have followed them (the
+     * template allows a sentence before a call). Asides such as "*(function call)*" are cut off.
+     * Nearly all of it has just been read, so this costs very little.
+     */
+    fun thenCall(prompt: String, reply: String): String {
+        val said = if (prompt.endsWith("<think>\n")) reply.removePrefix("<think>\n") else reply
+        return prompt + said.trim().replace(trailingAside, "").trimEnd() + "\n"
+    }
+
     /**
      * The system turn on its own: instructions and tools. Every prompt starts with exactly
      * this text, which is what lets the model read it once and reuse it.

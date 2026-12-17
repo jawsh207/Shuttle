@@ -72,4 +72,13 @@ class GranitePromptTest {
         assertEquals(listOf(ToolCall("media")), GranitePrompt.toolCalls(reply))
         assertEquals(emptyList<ToolCall>(), GranitePrompt.toolCalls("<think>\n<tool_call><function=wifi></function></tool_call>"))
     }
+
+    @Test
+    fun secondTryCarriesOnFromItsOwnWords() {
+        val plain = GranitePrompt.build("", emptyList(), listOf(GranitePrompt.Message(GranitePrompt.Role.USER, "wifi off")))
+        assertEquals(plain + "I'll turn it off.\n", GranitePrompt.thenCall(plain, "I'll turn it off.  *(function call)*"))
+        assertEquals(plain + "I'll set it.\n", GranitePrompt.thenCall(plain, "I'll set it.\n{\"state\": \"off\"}"))
+        val thinking = GranitePrompt.build("", emptyList(), listOf(GranitePrompt.Message(GranitePrompt.Role.USER, "wifi off")), think = GranitePrompt.Think.LOW)
+        assertEquals(thinking + "Use set_switch.\n</think>\n\nI'll turn it off.\n", GranitePrompt.thenCall(thinking, "<think>\nUse set_switch.\n</think>\n\nI'll turn it off."))
+    }
 }

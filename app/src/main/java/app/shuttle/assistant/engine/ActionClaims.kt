@@ -10,6 +10,9 @@ package app.shuttle.assistant.engine
  * - DONE: it says it happened ("is now off", "Alarm set for 9", "I've sent"). Always replaced.
  * - PROMISE: it says it's about to ("I'll turn on…"). Replaced unless the reply ends by asking
  *   the user something, which is a fair question for a missing detail.
+ *
+ * After a request, the model first gets a second try in which it has to make the call
+ * ([shouldRetry]); [INSTEAD] is shown only if that fails too.
  */
 object ActionClaims {
 
@@ -51,6 +54,21 @@ object ActionClaims {
         Claim.PROMISE -> !text.trim().trimEnd('*', ')', ' ').endsWith("?")
         Claim.NONE -> false
     }
+
+    /** Asking about something rather than for it. "Do not disturb on" and "can you…" aren't. */
+    private val question = Regex(
+        "^(?:(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?(?:tell|explain|show)\\s+(?:me\\s+)?)?" +
+            "(?:how|why|what|what's|when|where|who|which|is|are|am|was|were|does|did|has|should|(?:do|have)\\s+(?:i|you|we|they))\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Whether the model should be made to call the tool it said it was using: [reply] claims
+     * an action that didn't happen and [asked] was a request. After a question, nothing is
+     * forced: the user may only have wanted to know, so nothing on the phone should change.
+     */
+    fun shouldRetry(asked: String, reply: String): Boolean =
+        !GivenText.isGiven(asked) && misleading(reply) && !question.containsMatchIn(asked.trim().replace('’', '\''))
 
     /** What's shown instead: honest, with a wording the quick rules understand. */
     const val INSTEAD = "I didn't manage to do that on the phone. Try saying it another way, " +

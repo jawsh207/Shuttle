@@ -570,11 +570,16 @@ class AssistantViewModel : ViewModel() {
                         val words = SearchHints.queryFor(asked)
                         return@generate searchThenAnswer(context, model, messages, placeholderId, words, searchCall(words), after)
                     }
-                    thinking = false
                     val actions = calls.filter { it.name != "web_search" }
+                    // It said it would do it, but called nothing: once more, and this time it has to.
+                    if (think && actions.isEmpty() && !stopped && ActionClaims.shouldRetry(asked, text)) {
+                        return@generate actOnClaim(context, asked, model, GranitePrompt.thenCall(prompt, event.raw), placeholderId, event.timing, after)
+                    }
+                    thinking = false
                     if (actions.isEmpty()) {
                         // It sounded like a phone command, nothing was called, yet the reply says
-                        // it was done (or is being done): don't show that as if it happened.
+                        // it was done (or is being done), and it wasn't a request to try again
+                        // for: don't show that as if it happened.
                         if (think && !stopped && ActionClaims.misleading(text)) {
                             replace(placeholderId) { it.copy(result = ToolResult.Failed(ActionClaims.INSTEAD), thinking = false, timing = event.timing) }
                             persist()
@@ -596,12 +601,51 @@ class AssistantViewModel : ViewModel() {
                     // texts still stop at a confirmation card). Only the tools' own results are
                     // shown: the model's words ("Dark mode is now off") were written before
                     // anything ran, and could say the opposite of what happened.
-                    val target = listOf(placeholderId)
-                    val i = target.indexOfFirst { it.id == placeholderId }
-                    if (i >= 0) target.removeAt(i)
-                    runCalls(context, actions, asked, target, after)
+                    runInstead(context, actions, asked, placeholderId, after)
                 }
             }
+        }
+    }
+
+    /** Runs the model's phone tools, their results taking the place of its unfinished reply. */
+    private fun runInstead(context: Context, actions: List<ToolCall>, asked: String, placeholderId: Int, after: (Boolean) -> Unit) {
+        val target = listOf(placeholderId)
+        val i = target.indexOfFirst { it.id == placeholderId }
+        if (i >= 0) target.removeAt(i)
+        runCalls(context, actions, asked, target, after)
+    }
+
+    /**
+     * The second try after a reply that only claimed to act ([ActionClaims.shouldRetry]): the
+     * model carries on from its own words ([prompt]) and can write nothing but a tool call.
+     * Calls and texts still stop at their confirmation card. If it still gives no usable call,
+     * the card says plainly that nothing was done.
+     */
+    private fun actOnClaim(
+        context: Context,
+        asked: String,
+        model: ModelManager.State.Ready,
+        prompt: String,
+        placeholderId: Int,
+        timing: String?,
+        after: (Boolean) -> Unit,
+    ) {
+        // Its words go away at once: they said something was done that wasn't.
+        replace(placeholderId) { it.copy(result = ToolResult.Done(""), status = "Thinking…") }
+        LocalModel.generate(model.file, prompt, maxTokens = 256, mustCall = ModelPrompts.actionGrammar) { event ->
+            val raw = when (event) {
+                is LocalModel.Event.Status -> return@generate replace(placeholderId) { it.copy(status = event.text) }
+                is LocalModel.Event.Text -> return@generate
+                is LocalModel.Event.Failed -> ""
+                is LocalModel.Event.Finished -> event.raw
+            }
+            thinking = false
+            val actions = if (stopped) emptyList() else GranitePrompt.toolCalls(raw).mapNotNull(ModelPrompts::sanitize)
+            if (actions.isNotEmpty()) return@generate runInstead(context, actions, asked, placeholderId, after)
+            val result = if (stopped) ToolResult.Done(STOPPED) else ToolResult.Failed(ActionClaims.INSTEAD)
+            replace(placeholderId) { it.copy(result = result, thinking = false, timing = timing) }
+            persist()
+            after(false)
         }
     }
 

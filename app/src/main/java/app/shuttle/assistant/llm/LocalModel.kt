@@ -145,6 +145,7 @@ object LocalModel {
      * Writes a reply to [prompt] with the model in [file]. [onEvent] is called on the main
      * thread with the growing raw text, then once with [Event.Finished] or [Event.Failed].
      * [shouldStop] can end it early once it has seen enough (it gets the raw text so far).
+     * With [mustCall], a grammar, the reply has to be a tool call that fits it, from the first word.
      */
     fun generate(
         file: File,
@@ -153,6 +154,7 @@ object LocalModel {
         temperature: Float = 0.3f,
         shouldStop: (String) -> Boolean = { false },
         thinking: Boolean = false,
+        mustCall: String? = null,
         onEvent: (Event) -> Unit,
     ) {
         main.removeCallbacks(unload)
@@ -199,9 +201,13 @@ object LocalModel {
                 // with it too, so readers of the reply know where thinking ends. The grammar
                 // then waits for a call after "</think>", not one mentioned while thinking.
                 val out = StringBuilder(if (thinking) "<think>\n" else "")
-                val trigger = if (thinking) ToolGrammar.AFTER_THINKING else ""
+                val trigger = when {
+                    mustCall != null -> ToolGrammar.FROM_START
+                    thinking -> ToolGrammar.AFTER_THINKING
+                    else -> ""
+                }
                 var lastSent = 0L
-                val code = LlamaEngine.nativeGenerate(handle, prompt, maxTokens, temperature, grammar, trigger) { bytes ->
+                val code = LlamaEngine.nativeGenerate(handle, prompt, maxTokens, temperature, mustCall ?: grammar, trigger) { bytes ->
                     written = true
                     out.append(String(bytes, Charsets.UTF_8))
                     val now = System.currentTimeMillis()

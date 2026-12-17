@@ -26,7 +26,8 @@ object LlamaEngine {
      * Returns 0 when finished, -4 when stopped by [nativeCancel]; -1 if the prompt couldn't be
      * tokenized, -2 if it doesn't fit the context, -3 if the model failed. A non-empty [grammar]
      * (GBNF, see [ToolGrammar]) applies from the first `<tool_call>` the model writes, or, with a
-     * non-empty [trigger] regex, from its first group (used to skip calls mentioned while thinking).
+     * non-empty [trigger] regex, from its first group (used to skip calls mentioned while thinking),
+     * or, with [ToolGrammar.FROM_START], from the first word.
      */
     /** How far the current read has got: tokens read, tokens to read. Any thread. */
     external fun nativeProgress(handle: Long): IntArray

@@ -14,6 +14,7 @@ on:
       - app/src/main/java/app/shuttle/assistant/llm/**
       - app/src/main/java/app/shuttle/assistant/engine/ToolSchemas.kt
       - app/src/main/java/app/shuttle/assistant/engine/Tools.kt
+      - app/src/main/java/app/shuttle/assistant/engine/ActionClaims.kt
       - app/src/test/java/app/shuttle/assistant/llm/ModelEvalTest.kt
       - models/manifest.json
       - .github/workflows/model-test.yml
@@ -31,6 +32,11 @@ on:
         description: Only the first N cases (0 for all)
         required: false
         default: "0"
+
+      runs:
+        description: How many times to run the cases only the model handles (1 to 5)
+        required: false
+        default: "3"
 
 concurrency:
   group: model-test-${{ inputs.think || 'auto' }}
@@ -115,6 +121,7 @@ jobs:
           SHUTTLE_EVAL_MIN: ${{ inputs.minimum || '0' }}
           SHUTTLE_EVAL_THINK: ${{ inputs.think || 'auto' }}
           SHUTTLE_EVAL_LIMIT: ${{ inputs.limit || '0' }}
+          SHUTTLE_EVAL_RUNS: ${{ inputs.runs || '3' }}
         run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
 
       - name: Server log

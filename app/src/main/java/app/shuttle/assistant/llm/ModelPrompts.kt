@@ -108,6 +108,9 @@ object ModelPrompts {
     /** Holds the model to these same tools once it starts a call. */
     val grammar: String by lazy { ToolGrammar.of(specs) }
 
+    /** The same tools without the web search, for when the model has to act on the phone. */
+    val actionGrammar: String by lazy { ToolGrammar.of(specs.filter { it.name != "web_search" }) }
+
     fun system(): String =
         "You are Shuttle, a helpful general assistant running on the user's Android phone. " +
             "Answer any question from your own knowledge: facts, explanations, how-tos, recipes, advice, writing and maths. " +

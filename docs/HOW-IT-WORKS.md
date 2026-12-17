@@ -174,8 +174,13 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   the model, which thinks first.
 - **No pretending.** For a request that sounded like a phone command, if the model called no
   tool but its reply says it did something ("Dark mode is now on.", "*(Reminder set)*",
-  "I'll call Dave for you." with no question after it), the reply is replaced by "I didn't
-  manage to do that on the phone. Try saying it another way…" (`engine/ActionClaims.kt`).
+  "I'll call Dave for you." with no question after it), the reply isn't shown
+  (`engine/ActionClaims.kt`). If it was a request, the model gets one second try: it carries on
+  from its own words, and this time it can write nothing but a tool call (the grammar below
+  applies from the first word). Calls and texts still stop at their confirmation card. After a
+  question ("how do I turn off Wi-Fi?") nothing is forced, so asking never changes anything.
+  When there's no second try, or it fails, the reply becomes "I didn't manage to do that on the
+  phone. Try saying it another way…".
   A reply that asks for a missing detail is kept.
 - **Tool calls are held to the real tools.** `llm/ToolGrammar.kt` turns the model's tool list
   into a llama.cpp grammar. Nothing is constrained while the model writes an answer, but once
@@ -202,7 +207,9 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   who answers (quick rules, follow-ups, a "yes" to an offer, searches, the model), so only what
   the app would really send to the model is judged on the model's reply. `eval/fresh.tsv` holds
   wordings no quick rule was written from; its whole-assistant score is the honest measure of
-  how Shuttle copes with what nobody planned for. It runs in the "Model test"
+  how Shuttle copes with what nobody planned for. Replies that only claim to act get the app's
+  second try, and the report scores the same replies without and with it. The cases only the
+  model handles run three times, since its replies vary from run to run. It runs in the "Model test"
   workflow (`.github/workflows/model-test.yml`) on GitHub's machines, whenever something the
   model sees changes or by hand; the report is on the run's page. Elsewhere the test is
   skipped.

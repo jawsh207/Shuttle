@@ -212,7 +212,10 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
         const char * ctrigger = jtrigger ? env->GetStringUTFChars(jtrigger, nullptr) : nullptr;
         const bool custom = ctrigger && ctrigger[0] != '\0';
         const char * patterns[] = { custom ? ctrigger : trigger };
-        llama_sampler * g = (n_ids == 1 && !custom)
+        // ToolGrammar.FROM_START: the reply has to be a call, so the grammar applies at once.
+        const bool from_start = custom && strcmp(ctrigger, "^") == 0;
+        llama_sampler * g = from_start ? llama_sampler_init_grammar(e->vocab, cgrammar, "root")
+            : (n_ids == 1 && !custom)
             ? llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", nullptr, 0, ids, 1)
             : llama_sampler_init_grammar_lazy_patterns(e->vocab, cgrammar, "root", patterns, 1, nullptr, 0);
         if (ctrigger) env->ReleaseStringUTFChars(jtrigger, ctrigger);

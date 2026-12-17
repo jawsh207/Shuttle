@@ -22,6 +22,19 @@ class ActionClaimsTest {
     }
 
     @Test
+    fun onlyRequestsAreTriedAgain() {
+        val claim = "I'll turn off your Wi\u2011Fi right away.  *(function call)*"
+        listOf("get off the wifi, it's terrible", "can you kill the wifi", "do not disturb on please", "could you please switch wifi off").forEach {
+            assertTrue(it, ActionClaims.shouldRetry(it, claim))
+        }
+        listOf(
+            "why did my wifi turn off", "how do I turn off wifi", "what's switched on", "is the wifi on", "do I need wifi for calls",
+            "can you tell me how to turn off wifi", "translate this: turn off the wifi",
+        ).forEach { assertFalse(it, ActionClaims.shouldRetry(it, claim)) }
+        assertFalse(ActionClaims.shouldRetry("text Dave", "What should the message to Dave say?"))
+    }
+
+    @Test
     fun honestRepliesAndQuestionsStay() {
         listOf(
             "Who should I text? Give me a name or number.",
