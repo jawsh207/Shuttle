@@ -16,6 +16,11 @@ llama.cpp (app/src/main/cpp/llama.cpp, a git submodule)
 Copyright (c) 2023-2026 The ggml authors (https://github.com/ggml-org/llama.cpp)
 Licensed under the MIT License; see app/src/main/cpp/llama.cpp/LICENSE.
 
+KleidiAI (app/src/main/cpp/kleidiai, a git submodule)
+Copyright 2024-2026 Arm Limited and/or its affiliates (https://github.com/ARM-software/kleidiai)
+Licensed under the Apache License, Version 2.0, with parts under the BSD 3-Clause License; see
+app/src/main/cpp/kleidiai/LICENSES.
+
 The language model (IBM Granite 4.2 3B, GGUF) is not part of this repository or the app. It is
 downloaded on request from https://huggingface.co/ibm-granite/granite-4.2-3b-GGUF and is
 licensed by IBM under the Apache License, Version 2.0.

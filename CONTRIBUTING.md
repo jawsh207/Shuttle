@@ -39,7 +39,8 @@ Every change keeps the code readable by someone who didn't write it.
   to match. Only Apache-2.0 or compatible models.
 - llama.cpp is a submodule pinned to a release. To update it, check out the new release tag in
   `app/src/main/cpp/llama.cpp`, fix `shuttle_llm.cpp` for any API changes, and commit the new
-  pointer.
+  pointer. Move the KleidiAI submodule (`app/src/main/cpp/kleidiai`) to the version that
+  llama.cpp names as `KLEIDIAI_COMMIT_TAG` in `ggml/src/ggml-cpu/CMakeLists.txt`.
 - If a new model uses a different prompt format, give it its own file like
   `llm/GranitePrompt.kt` with tests, rather than changing Granite's.
 

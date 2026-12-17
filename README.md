@@ -107,8 +107,9 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
   confirmation card, and it can't skip it.
 - **Speed:** the model's instructions are read once per model and the result is saved, so
   later openings restore it in a moment and each question only has to read your words. The
-  build used (Q4_0) is one llama.cpp runs especially fast on phone CPUs. Replies stream in as
-  they're written, and **Stop** works at any point.
+  build used (Q4_0) is one llama.cpp runs especially fast on phone CPUs, and the fastest
+  instructions the phone's processor has are picked when the model loads (Pixel 8 and later
+  have newer ones made for this). Replies stream in as they're written, and **Stop** works at any point.
 - **Copy and read aloud:** buttons under every answer copy it as plain text or read it out
   with your text-to-speech engine.
 - **Answers:** short and to the point, with lists, bold and code shown as formatting (and read
@@ -298,7 +299,7 @@ It installs next to release builds as *Shuttle Debug*, and each one updates the 
 older, debuggable test builds), keeping the model and chats. It's for testing only: the key is
 public, and releases never use it.
 
-The repository includes llama.cpp as a git submodule, so clone with
+The repository includes llama.cpp and Arm's KleidiAI as git submodules, so clone with
 `git clone --recursive` (or run `git submodule update --init` after cloning).
 
 To build locally: `./gradlew assembleRelease`, `assemblePreview` (optimized, test key) or

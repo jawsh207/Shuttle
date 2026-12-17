@@ -14,8 +14,9 @@ import java.net.URL
  * download. Every download is checked against the [sha256] here before it's used.
  *
  * The build is Q4_0 rather than the more common Q4_K_M: about the same size and quality, but
- * llama.cpp rearranges Q4_0 weights for the phone CPU's dot-product instructions when it loads
- * them, which usually makes reading prompts and writing replies two to three times faster on ARM.
+ * llama.cpp rearranges Q4_0 weights when it loads them to suit the fastest instructions the
+ * phone's CPU has (matrix or dot-product), which usually makes reading prompts and writing
+ * replies two to three times faster on ARM.
  */
 data class ModelSpec(
     val id: String,

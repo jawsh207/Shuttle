@@ -125,14 +125,17 @@ Anything else goes to the on-device model (next section).
 ## The on-device model
 
 Shuttle's model is IBM's Granite 4.2 3B (the Q4_0 build, which llama.cpp rearranges at load
-time for the phone CPU's dot-product instructions, making it much faster than other 4-bit
-builds), running on the phone through llama.cpp. It handles
+time to suit the phone's processor, making it much faster than other 4-bit builds), running on the phone through llama.cpp. It handles
 whatever the fast path doesn't: questions, conversation, unusual wordings, follow-ups.
 
 - **The engine.** llama.cpp is part of the app (a git submodule at `app/src/main/cpp/llama.cpp`,
   pinned to a release). `app/src/main/cpp/shuttle_llm.cpp` is a small bridge that loads a model,
   runs a prompt and streams the reply back; `llm/LlamaEngine.kt` is its Kotlin side. Each turn
   re-uses what the model already read last time, so long chats stay quick.
+- **Suiting the processor.** KleidiAI, Arm's library of fast matrix code (a git submodule at
+  `app/src/main/cpp/kleidiai`), checks the processor when the model loads and uses the best
+  instructions it has: the newer matrix ones from Pixel 8 on, dot-product ones before that. One
+  app suits both.
 - **Loading and memory.** `llm/LocalModel.kt` runs one reply at a time on a background thread.
   On a phone's CPU, reading a prompt is far slower than writing the answer, and every prompt
   starts with the same instructions and tool list. That start is read only once per model:
@@ -413,6 +416,7 @@ timers are created in your own clock app, which rings them.
 | `eval/cases.tsv`, `eval/fresh.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |
 | `llm/ModelPrompts.kt` | The model's instructions, its tools, and the argument safety check |
 | `app/src/main/cpp/shuttle_llm.cpp` | Native bridge: load, generate (with the tool grammar), free |
+| `app/src/main/cpp/CMakeLists.txt` | How the native part is built: llama.cpp, KleidiAI and the bridge in one library |
 | `models/manifest.json` | The project's current model choice, read by the app |
 | `chats/ChatStore.kt` | Saved chats: one private text file each; listing, search, delete |
 | `chats/ChatPrefs.kt` | Whether chats are saved |
