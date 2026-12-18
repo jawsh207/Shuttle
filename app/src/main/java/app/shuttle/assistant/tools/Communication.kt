@@ -3,7 +3,6 @@ package app.shuttle.assistant.tools
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.ContactsContract
 import android.telephony.SmsManager
 import app.shuttle.assistant.engine.Access
@@ -94,11 +93,7 @@ internal object Communication {
             return ToolResult.Confirm("Text ${person.name}: \"$message\"", "Send", pinned)
         }
         if (!context.hasAccess(Access.SMS)) return needs(Access.SMS, call, "")
-        val sms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(SmsManager::class.java)
-        } else {
-            @Suppress("DEPRECATION") SmsManager.getDefault()
-        }
+        val sms = context.getSystemService(SmsManager::class.java)
         sms.sendMultipartTextMessage(person.number, null, sms.divideMessage(message), null, null)
         return ToolResult.Done("Sent to ${call.arg("name") ?: person.name}.")
     }

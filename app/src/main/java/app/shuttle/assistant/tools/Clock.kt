@@ -127,7 +127,7 @@ internal object Clock {
             else ToolResult.Failed("No clock app can show timers.")
             "cancel" -> {
                 TimerLog.clear(context)
-                if (running.isEmpty() && android.os.Build.VERSION.SDK_INT >= 28 && context.launch(Intent(AlarmClock.ACTION_DISMISS_TIMER))) {
+                if (running.isEmpty() && context.launch(Intent(AlarmClock.ACTION_DISMISS_TIMER))) {
                     ToolResult.Done("Timer dismissed.", closePanel = true)
                 } else if (context.launch(Intent(AlarmClock.ACTION_SHOW_TIMERS))) {
                     ToolResult.Done("Android doesn't let apps stop a running timer, so here are your timers: tap delete on it.", closePanel = true)

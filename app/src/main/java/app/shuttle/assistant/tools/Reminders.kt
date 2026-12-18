@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.text.format.DateFormat
 import app.shuttle.assistant.MainActivity
 import app.shuttle.assistant.R
@@ -28,8 +27,8 @@ import java.util.Date
  * they work with any clock app. Each is set with Android's AlarmManager to wake the phone on
  * time ([ReminderReceiver] then shows it), and kept in the app's private storage so
  * [ReminderRestore] can set them again after a restart, which clears AlarmManager. Exact
- * timing uses USE_EXACT_ALARM (Android 13+) or SCHEDULE_EXACT_ALARM (12); when neither is
- * allowed a reminder may arrive a few minutes late instead.
+ * timing uses USE_EXACT_ALARM, which Android grants at install; if it's ever missing, a
+ * reminder may arrive a few minutes late instead.
  */
 internal object Reminders {
 
@@ -109,8 +108,7 @@ internal object Reminders {
     fun schedule(context: Context, id: Int, at: Long, text: String) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val pending = intent(context, id, text)
-        val exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
-        if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     }
 

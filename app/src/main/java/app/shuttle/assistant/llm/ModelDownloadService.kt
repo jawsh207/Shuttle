@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.os.IBinder
 import app.shuttle.assistant.MainActivity
 import app.shuttle.assistant.R
@@ -70,11 +69,7 @@ class ModelDownloadService : Service() {
         }
         channel()
         val first = notification(spec, "Starting…", 0, indeterminate = true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION, first)
-        }
+        startForeground(NOTIFICATION, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         if (worker?.isAlive != true) {
             stopped = false
             worker = Thread({ run(spec) }, "shuttle-model-download").also { it.start() }

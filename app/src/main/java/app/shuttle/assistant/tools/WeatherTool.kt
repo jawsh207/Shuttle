@@ -3,7 +3,6 @@ package app.shuttle.assistant.tools
 import android.content.Context
 import android.location.Location
 import android.location.LocationManager
-import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
@@ -148,9 +147,8 @@ internal object WeatherTool {
     private fun locate(context: Context): Location? {
         val lm = context.getSystemService(LocationManager::class.java) ?: return null
         if (!lm.isLocationEnabled) return null
-        val providers = listOfNotNull(
-            if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else null,
-            LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER,
+        val providers = listOf(
+            LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER,
         ).filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
         val recent = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
             .filter { System.currentTimeMillis() - it.time < 60 * 60 * 1000 }
@@ -160,19 +158,7 @@ internal object WeatherTool {
             val latch = CountDownLatch(1)
             var found: Location? = null
             val cancel = CancellationSignal()
-            if (Build.VERSION.SDK_INT >= 30) {
-                lm.getCurrentLocation(provider, cancel, worker) { l -> found = l; latch.countDown() }
-            } else {
-                // Every method spelled out: on Android 10 they aren't defaults yet.
-                val listener = object : android.location.LocationListener {
-                    override fun onLocationChanged(l: Location) { found = l; latch.countDown() }
-                    @Deprecated("Android 10") override fun onStatusChanged(p: String?, s: Int, b: android.os.Bundle?) {}
-                    override fun onProviderEnabled(p: String) {}
-                    override fun onProviderDisabled(p: String) {}
-                }
-                @Suppress("DEPRECATION")
-                lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-            }
+            lm.getCurrentLocation(provider, cancel, worker) { l -> found = l; latch.countDown() }
             if (!latch.await(10, TimeUnit.SECONDS)) cancel.cancel()
             found?.let { return it }
         }

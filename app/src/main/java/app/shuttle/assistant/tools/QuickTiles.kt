@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -423,7 +422,7 @@ object QuickTiles {
     /** On or off, from the tile's switch state, its state description, or its text. */
     private fun stateOf(n: AccessibilityNodeInfo, label: String): Boolean? {
         if (n.isCheckable) return n.isChecked
-        if (Build.VERSION.SDK_INT >= 30) QuickTileNames.stateFrom(n.stateDescription?.toString())?.let { return it }
+        QuickTileNames.stateFrom(n.stateDescription?.toString())?.let { return it }
         return QuickTileNames.stateFrom(label.substringAfter('\n', "").ifEmpty { label.substringAfter(',', "") })
     }
 
@@ -523,7 +522,6 @@ object QuickTiles {
     }
 
     private fun close(svc: AccessibilityService) {
-        if (Build.VERSION.SDK_INT >= 31) svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-        else svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
     }
 }

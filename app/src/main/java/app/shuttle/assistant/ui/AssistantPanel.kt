@@ -4,8 +4,6 @@ import app.shuttle.assistant.text.Markdown
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ContentCopy
-import android.widget.Toast
-import android.os.Build
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.content.Intent
@@ -380,8 +378,7 @@ private fun AnswerActions(text: String, reading: Boolean, onRead: ((String) -> U
         IconButton(onClick = {
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             clipboard?.setPrimaryClip(ClipData.newPlainText("Shuttle", Markdown.copyText(text)))
-            // Android 13 and later show their own "Copied" note.
-            if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+            // Android shows its own "Copied" note.
         }) {
             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = tint, modifier = Modifier.size(20.dp))
         }

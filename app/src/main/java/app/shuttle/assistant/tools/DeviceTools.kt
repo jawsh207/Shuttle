@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import app.shuttle.assistant.engine.Access
 import app.shuttle.assistant.engine.ToolCall
@@ -128,8 +127,7 @@ fun Context.hasAccess(access: Access): Boolean = when (access) {
     Access.SYSTEM_SETTINGS -> Settings.System.canWrite(this)
     Access.QUICK_SETTINGS -> QuickTiles.enabled(this)
     Access.NOTIFICATION_ACCESS -> Messages.enabled(this)
-    // Showing notifications needs no permission before Android 13.
-    Access.NOTIFY -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    Access.NOTIFY -> checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     else -> access.permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 }
 

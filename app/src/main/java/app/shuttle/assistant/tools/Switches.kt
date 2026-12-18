@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -126,7 +125,7 @@ internal object Switches {
         }
         if (wantOn) {
             if (adapter.isEnabled) return ToolResult.Done("Bluetooth is already on.")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !context.hasAccess(Access.NEARBY_DEVICES)) {
+            if (!context.hasAccess(Access.NEARBY_DEVICES)) {
                 return needs(Access.NEARBY_DEVICES, call, "Android asks before an app turns on Bluetooth.")
             }
             return if (context.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))) {

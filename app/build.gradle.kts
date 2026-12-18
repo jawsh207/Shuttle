@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "app.shuttle.assistant"
-        minSdk = 29 // RoleManager.ROLE_ASSISTANT and Settings.Panel
+        minSdk = 36 // Android 16: what every phone GrapheneOS supports runs, so older versions need no code of their own
         targetSdk = 36
         // CI passes the run number / tag so every build installs over the previous one.
         versionCode = System.getenv("SHUTTLE_VERSION_CODE")?.toIntOrNull() ?: 1

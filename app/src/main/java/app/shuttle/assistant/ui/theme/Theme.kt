@@ -1,13 +1,10 @@
 package app.shuttle.assistant.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ColorScheme
@@ -55,18 +52,12 @@ val ColorScheme.searchBar: Color
  * Material 3 Expressive with wallpaper colours and Google Sans Flex, matching the other apps
  * in the family (Dialtone, Contacts). Colour roles are the same too, and match the system
  * Settings app so cards stand out the same way: pages use surfaceContainer, cards surfaceBright,
- * the search bar [searchBar]. Dynamic colour needs Android 12; on 10–11 the standard Material
- * light/dark scheme is used instead.
+ * the search bar [searchBar].
  */
 @Composable
 fun ShuttleTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val wallpaper = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        darkTheme -> darkColorScheme()
-        else -> lightColorScheme()
-    }
+    val wallpaper = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     val scheme = wallpaper.copy(
         background = wallpaper.surfaceContainer,
         surface = wallpaper.surfaceContainer,

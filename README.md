@@ -3,7 +3,7 @@
 A private, on-device assistant for Android, built for GrapheneOS and other phones without
 Google services. Set it as your default digital assistant and it opens over any app with the
 assist gesture or a long-press of the power button. Built with Jetpack Compose and
-**Material 3 Expressive**, licensed Apache 2.0.
+**Material 3 Expressive**, licensed Apache 2.0. Needs Android 16 or later and a 64-bit ARM phone.
 
 New here? [How Shuttle works](docs/HOW-IT-WORKS.md) is a plain-language tour of what the app
 does and where each part lives in the code. Working on the code? See
@@ -190,14 +190,14 @@ location, hotspot and dark theme, plus any other tile by name: battery saver, ni
 extra dim, data saver, screen record, cast, or a tile from another app ("turn on the Caffeine
 tile").
 
-- **Dialogs:** where a tile opens a dialog instead (Internet on Android 12+, Bluetooth on
-  newer versions), Shuttle uses the switch inside and closes it. Tiles that only open something
+- **Dialogs:** where a tile opens a dialog instead (Internet, and Bluetooth on some
+  versions), Shuttle uses the switch inside and closes it. Tiles that only open something
   (screen record, cast) are tapped and left open for you.
 - **What it can see:** it's an accessibility service, so Android warns that it could read the
   screen. It listens only to the system UI's events, reads the shade only while doing what
   you asked, and keeps nothing.
 - **Restricted setting:** if Android says the setting is restricted (apps installed from a
-  file on Android 13+), open Shuttle's App info, tap ⋮, choose **Allow restricted settings**,
+  file), open Shuttle's App info, tap ⋮, choose **Allow restricted settings**,
   then turn it on.
 - **Languages:** the built-in tile names are English. In another language, name the tile as
   your phone shows it ("turn on the … tile"); otherwise the switches fall back to their panel
@@ -256,7 +256,7 @@ that). Needs the downloaded model.
   leaves the phone. With no place named, Shuttle asks once for approximate location. Either way only
   coordinates are sent, rounded to about a kilometre for your own location. Like web search,
   it needs the Network permission on GrapheneOS.
-- **Reminders** are Shuttle's own notifications (asked for on Android 13+), on time even if
+- **Reminders** are Shuttle's own notifications (asked for the first time), on time even if
   the phone is asleep, and set again after a restart.
 - **Calendar**: reading needs the Calendar permission and covers every calendar shown on the
   phone (local, DAVx⁵ and so on). Adding an event opens your calendar app's new-event screen,
@@ -272,7 +272,7 @@ Settings (the gear in the chat's search bar) lets you grant things ahead of time
 | Contacts | Finding people by name for calls and texts |
 | Phone | Placing a call you confirmed |
 | SMS | Sending a text you confirmed |
-| Nearby devices | Showing the "turn on Bluetooth?" prompt (Android 12+) |
+| Nearby devices | Showing the "turn on Bluetooth?" prompt |
 | Internet (GrapheneOS: the Network permission in App info) | Downloading the model once, checking `models/manifest.json` for model updates, web searches (only the search words are sent) and opening the top results to read them, and the weather (only coordinates; a named place is looked up on the phone) |
 | Wi-Fi and network state (granted at install) | Answering "is Wi-Fi on?" and "is mobile data on?" |
 | Microphone | Voice input; speech recognisers only accept apps that hold it. The recogniser does the recording |
@@ -284,7 +284,7 @@ Settings (the gear in the chat's search bar) lets you grant things ahead of time
 | Call logs | "Who called?" and "call them back" |
 | Approximate location | The weather where you are, when no place is named; places near you ("is the library open?") |
 | Foreground service (granted at install) | Finishing an answer after you close the app, with a "Shuttle is answering…" notification |
-| Notifications (Android 13+) | Showing reminders (and the model download's progress) |
+| Notifications | Showing reminders (and the model download's progress) |
 | Alarms and reminders (exact alarms, granted at install) | Reminders on time; set again after a restart |
 | Set alarms | Creating alarms and timers in your clock app |
 

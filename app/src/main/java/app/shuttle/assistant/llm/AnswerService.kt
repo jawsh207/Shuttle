@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.IBinder
 import app.shuttle.assistant.MainActivity
 import app.shuttle.assistant.R
@@ -19,7 +18,7 @@ import app.shuttle.assistant.R
  * a closed app's work at any moment; a foreground service with a quiet "Answering…"
  * notification tells it not to.
  *
- * Started and stopped by the assistant as the model starts and finishes. On Android 14+ it's
+ * Started and stopped by the assistant as the model starts and finishes. It's
  * a "short service" (no extra permission, a few minutes at most, which is plenty for an
  * answer); the work itself runs where it always did ([LocalModel]'s thread).
  */
@@ -43,8 +42,7 @@ class AnswerService : Service() {
             .setOngoing(true)
             .build()
         runCatching {
-            if (Build.VERSION.SDK_INT >= 34) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
-            else startForeground(ID, notification)
+            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
         }.onFailure { stopSelf() }
         return START_NOT_STICKY
     }
