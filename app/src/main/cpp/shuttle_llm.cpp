@@ -17,7 +17,6 @@
 
 #include <jni.h>
 #include <android/log.h>
-#include <sched.h>
 #include <cstring>
 
 #include <algorithm>
@@ -81,16 +80,12 @@ void log_callback(ggml_log_level level, const char * text, void *) {
 
 // Gives the model threads that stay. Without this llama.cpp starts new threads for every step
 // and ends them after it, and each written word is a step: on a Pixel 8 that made writing
-// with 3 to 6 threads about fifteen times slower than with 2. Reading and writing have their
-// own, since they're fastest with different numbers; the ones not in use sleep. With `cores`,
-// each thread is kept on one of those processor cores.
-void use_pools(Engine & e, int n_read, int n_write, const std::vector<int> & cores) {
+// with 4 threads fourteen times slower (0.6 words a second instead of 8.6). Reading and writing
+// have their own, since they're fastest with different numbers; the ones not in use sleep.
+// Android chooses the cores: keeping each thread on one fast core was no faster.
+void use_pools(Engine & e, int n_read, int n_write) {
     auto make = [&](int n, bool asleep) {
         ggml_threadpool_params p = ggml_threadpool_params_default(n);
-        for (const int c : cores) {
-            if (c >= 0 && c < GGML_MAX_N_THREADS) p.cpumask[c] = true;
-        }
-        p.strict_cpu = !cores.empty();
         p.paused = asleep;  // woken by their first use, instead of spinning until then
         return ggml_threadpool_new(&p);
     };
@@ -98,11 +93,9 @@ void use_pools(Engine & e, int n_read, int n_write, const std::vector<int> & cor
     if (e.read_pool) ggml_threadpool_free(e.read_pool);
     if (e.write_pool) ggml_threadpool_free(e.write_pool);
     e.read_pool = e.write_pool = nullptr;
-    if (n_read > 0 && n_write > 0) {
-        e.read_pool = make(n_read, false);
-        e.write_pool = make(n_write, true);
-        if (e.read_pool && e.write_pool) llama_attach_threadpool(e.ctx, e.write_pool, e.read_pool);
-    }
+    e.read_pool = make(n_read, false);
+    e.write_pool = make(n_write, true);
+    if (e.read_pool && e.write_pool) llama_attach_threadpool(e.ctx, e.write_pool, e.read_pool);
 }
 
 // Length of the longest prefix of `s` that ends on a complete UTF-8 character.
@@ -183,7 +176,7 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jst
     e->batch = llama_batch_ext_init(ctx);
     llama_set_abort_callback(ctx, should_abort, e);
     e->n_batch = static_cast<int>(cp.n_batch);
-    use_pools(*e, n_read, n_write, {});
+    use_pools(*e, n_read, n_write);
     LOGI("model loaded, n_ctx=%d threads: %d reading, %d writing", n_ctx, n_read, n_write);
     return reinterpret_cast<jlong>(e);
 }
@@ -412,10 +405,9 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeFree(JNIEnv *, jobject, jlong h
 // For the debug build's speed test: reads n_read tokens and writes n_write with n_threads
 // threads, and returns the milliseconds each took (-1, -1 if it was stopped or failed). The
 // tokens are arbitrary, since only the speed matters, and what the model had read is dropped.
-// `kept` uses threads that stay, as replies do, otherwise new ones for every step; `jcores`
-// (may be empty) pins them to those cores. Unload the model afterwards: the threads stay so.
+// Unload the model afterwards: it keeps these threads.
 JNIEXPORT jlongArray JNICALL
-Java_app_shuttle_assistant_llm_LlamaEngine_nativeSpeed(JNIEnv * env, jobject, jlong handle, jint n_threads, jint n_read, jint n_write, jboolean kept, jintArray jcores) {
+Java_app_shuttle_assistant_llm_LlamaEngine_nativeSpeed(JNIEnv * env, jobject, jlong handle, jint n_threads, jint n_read, jint n_write) {
     auto * e = reinterpret_cast<Engine *>(handle);
     jlong out[2] = { -1, -1 };
     if (e && n_read > 0 && n_write > 0 && n_read + n_write < static_cast<int>(llama_n_ctx(e->ctx))) {
@@ -423,12 +415,7 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeSpeed(JNIEnv * env, jobject, jl
         e->cached.clear();
         llama_memory_clear(llama_get_memory(e->ctx), true);
         llama_set_n_threads(e->ctx, n_threads, n_threads);
-        std::vector<int> cores(static_cast<size_t>(env->GetArrayLength(jcores)));
-        if (!cores.empty()) env->GetIntArrayRegion(jcores, 0, static_cast<jsize>(cores.size()), cores.data());
-        // Pinning also pins this thread, which belongs to the app: put it back afterwards.
-        cpu_set_t before;
-        const bool restore = sched_getaffinity(0, sizeof(before), &before) == 0;
-        use_pools(*e, kept ? n_threads : 0, kept ? n_threads : 0, cores);
+        use_pools(*e, n_threads, n_threads);
         std::vector<llama_token> tokens(static_cast<size_t>(n_read));
         for (int i = 0; i < n_read; ++i) tokens[static_cast<size_t>(i)] = 1000 + (i * 37) % 5000;
         const long read_start = now_ms();
@@ -443,7 +430,6 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeSpeed(JNIEnv * env, jobject, jl
             out[0] = read_ms;
             out[1] = now_ms() - write_start;
         }
-        if (restore) sched_setaffinity(0, sizeof(before), &before);
         llama_memory_clear(llama_get_memory(e->ctx), true);
     }
     jlongArray result = env->NewLongArray(2);

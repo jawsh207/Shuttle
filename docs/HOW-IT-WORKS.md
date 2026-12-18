@@ -193,7 +193,7 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   grammar refuses it (`shuttle_llm.cpp`).
 - **Threads.** Phones mix fast and slow cores, and the model's threads wait for each other, so
   `llm/Cores.kt` reads prompts with as many threads as there are fast cores (up to six) and writes with
-  two. The threads are kept between words (`shuttle_llm.cpp`): starting new ones for each word,
+  up to four. The threads are kept between words (`shuttle_llm.cpp`): starting new ones for each word,
   llama.cpp's default, made writing on a Pixel 8 many times slower. Settings › Model › Speed
   test in Shuttle Debug times different numbers of threads and names the processor
   instructions in use.

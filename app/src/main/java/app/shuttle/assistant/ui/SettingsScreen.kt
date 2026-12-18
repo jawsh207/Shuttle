@@ -576,7 +576,7 @@ private fun SpeedTest(model: java.io.File) {
                 running = !done
             }
         },
-    ) { Text(if (running) "Testing, a few minutes…" else "Speed test") }
+    ) { Text(if (running) "Testing, a minute or two…" else "Speed test") }
     if (report.isNotEmpty()) {
         SelectionContainer { Text(report, style = MaterialTheme.typography.bodySmall) }
     }

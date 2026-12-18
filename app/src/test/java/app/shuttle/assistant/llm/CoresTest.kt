@@ -16,8 +16,13 @@ class CoresTest {
         assertEquals(2, Cores.reading(listOf(1L, 1L, 1L, 2L)))
     }
 
-    @Test fun fastestCoresComeFirst() {
-        assertEquals(listOf(8, 4, 5, 6, 7), Cores.fast(pixel8))
+    @Test fun writesWithUpToFour() {
+        assertEquals(4, Cores.writing(pixel8))
+        assertEquals(4, Cores.writing(twoSlow))
+        assertEquals(2, Cores.writing(listOf(1L, 1L, 1L, 2L)))
+    }
+
+    @Test fun describesTheCores() {
         assertEquals("1×2914, 4×2367, 4×1704 MHz", Cores.describe(pixel8))
     }
 }

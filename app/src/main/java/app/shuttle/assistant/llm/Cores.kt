@@ -8,15 +8,12 @@ import java.io.File
  * Phones mix fast and slow cores. All the model's threads wait for each other many times per
  * word, so a thread on a slow core holds up the rest. Measured with Shuttle Debug's speed
  * test: a Pixel 10 Pro XL reads fastest with 6 threads (its cores minus the slow ones) and gets
- * slower with all 8; a Pixel 8 is as fast with 4 or 5 as with more. Writing is limited by
- * memory, not cores: 2 threads are within a tenth of the best on both.
+ * slower with all 8; a Pixel 8 is fastest with 5, the same rule. Writing is limited by memory
+ * more than by cores, and gains nothing past 4 threads on either.
  *
  * Android lets apps read each core's top speed; where it doesn't, four threads are a safe guess.
  */
 object Cores {
-
-    /** For writing replies; see above. */
-    const val WRITING = 2
 
     /** Each core's top speed in kHz, by core number; empty when the phone doesn't say. */
     fun speeds(): List<Long> {
@@ -26,15 +23,14 @@ object Cores {
         return if (speeds.any { it == null }) emptyList() else speeds.filterNotNull()
     }
 
-    /** The cores that aren't the slowest kind, fastest first; all of them when they're alike. */
-    fun fast(speeds: List<Long>): List<Int> {
-        val slowest = speeds.minOrNull() ?: return emptyList()
-        val fast = speeds.indices.filter { speeds[it] > slowest }.ifEmpty { speeds.indices.toList() }
-        return fast.sortedByDescending { speeds[it] }
-    }
+    /** How many cores aren't the slowest kind; all of them when they're alike. */
+    private fun fast(speeds: List<Long>): Int = speeds.count { it > speeds.min() }.let { if (it == 0) speeds.size else it }
 
     /** Threads for reading prompts. */
-    fun reading(speeds: List<Long>): Int = if (speeds.isEmpty()) 4 else fast(speeds).size.coerceIn(2, 6)
+    fun reading(speeds: List<Long>): Int = if (speeds.isEmpty()) 4 else fast(speeds).coerceIn(2, 6)
+
+    /** Threads for writing replies. */
+    fun writing(speeds: List<Long>): Int = reading(speeds).coerceAtMost(4)
 
     /** "1×3780, 5×3050, 2×2250 MHz", for the speed test. */
     fun describe(speeds: List<Long>): String =
