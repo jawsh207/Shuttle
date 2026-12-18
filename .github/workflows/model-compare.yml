@@ -32,11 +32,16 @@ permissions:
 
 jobs:
   compare:
-    name: ${{ matrix.variant }}
+    name: ${{ matrix.variant }}${{ matrix.memory == 'f16' && ' (16-bit memory)' || '' }}
     strategy:
       fail-fast: false
       matrix:
-        variant: [today, short, short-clock]
+        # The app's chat memory is 8-bit (cpp/shuttle_llm.cpp); one job shows what 16-bit would do.
+        variant: [today, remind, remind-wide]
+        memory: [q8_0]
+        include:
+          - variant: today
+            memory: f16
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -89,7 +94,7 @@ jobs:
         run: |
           # The same context size as the app (llm/LocalModel.kt). One slot, so the shared
           # instructions are read once and reused for every case.
-          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -ctk ${{ matrix.memory }} -ctv ${{ matrix.memory }} -fa on -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
           for i in $(seq 1 120); do
             curl -sf 127.0.0.1:18080/health && exit 0
             sleep 2
@@ -130,7 +135,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: model-comparison-${{ matrix.variant }}
+          name: model-comparison-${{ matrix.variant }}-${{ matrix.memory }}
           path: |
             model-test.md
             server.log
