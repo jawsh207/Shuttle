@@ -94,9 +94,9 @@ jobs:
 
       - name: Start the model
         run: |
-          # The same context size and 8-bit chat memory as the app (llm/LocalModel.kt, cpp/shuttle_llm.cpp). One slot, so the shared
+          # The same context size as the app (llm/LocalModel.kt). One slot, so the shared
           # instructions are read once and reused for every case.
-          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -ctk q8_0 -ctv q8_0 -fa on -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
           for i in $(seq 1 120); do
             curl -sf 127.0.0.1:18080/health && exit 0
             sleep 2

@@ -320,7 +320,8 @@ class ModelEvalTest {
         conn.requestMethod = "POST"
         conn.doOutput = true
         conn.connectTimeout = 10_000
-        conn.readTimeout = 300_000
+        // The first request reads all the instructions, which can take minutes on a slow runner.
+        conn.readTimeout = 900_000
         conn.setRequestProperty("Content-Type", "application/json")
         conn.outputStream.use { it.write(body.toByteArray()) }
         val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().readText()

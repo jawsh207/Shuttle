@@ -144,8 +144,7 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   soon as it has drawn its first frame, so the screen isn't slowed down), including coming
   back to Shuttle after the model was unloaded, and a question only has to read its own
   words. The instructions only change with an update, so the saved copy stays valid; the date
-  goes in a separate short note after them. The model's memory (about 2.6 GB: the model itself, and 0.5 GB for
-  the chat, kept in 8 bits instead of 16 to halve it) is freed after ten
+  goes in a separate short note after them. The model's memory (about 3 GB: the model itself, and 1 GB for the chat) is freed after ten
   quiet minutes with Shuttle out of view; while the chat or panel is showing, it stays loaded. The context is capped at 12,000 tokens: the instructions and tool list take
   about 3,500, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
   tokens. Sampling is gentle (temperature 0.3, with min-p and a light repeat penalty so a

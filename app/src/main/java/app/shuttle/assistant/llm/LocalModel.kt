@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * once per model: afterwards its state is saved to a file ([configure]'s folder), and every
  * later load restores it in a moment instead of reading it again. [prepare] does this as soon
  * as the assistant opens (just after its first frame), so a request only has to read the new
- * words. The model holds about 2.6 GB while loaded and is let go after ten quiet minutes.
+ * words. The model holds about 3 GB while loaded and is let go after ten quiet minutes.
  *
  * The context is capped at 12K tokens: the instructions and tool list (about 3.5K), the chat
  * so far, a shared article and a reply fit, using far less memory than the model's full 128K.
@@ -92,11 +92,11 @@ object LocalModel {
         this.grammar = grammar
     }
 
-    /** One file per model, instructions and kind of chat memory (8-bit); a change to either reads them afresh. */
+    /** One file per model and instructions; a change to either reads them afresh. */
     private fun stateFile(model: File): File? {
         val dir = stateDir ?: return null
         if (prefix.isEmpty()) return null
-        val key = Integer.toHexString(prefix.hashCode()) + "-" + prefix.length + "-q8"
+        val key = Integer.toHexString(prefix.hashCode()) + "-" + prefix.length
         return File(dir, "${model.nameWithoutExtension}-$key.state")
     }
 

@@ -114,7 +114,7 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
   with your text-to-speech engine.
 - **Answers:** short and to the point, with lists, bold and code shown as formatting (and read
   aloud without the markup).
-- **Memory:** about 2.6 GB while loaded. It loads when Shuttle opens (if downloaded) and unloads
+- **Memory:** about 3 GB while loaded. It loads when Shuttle opens (if downloaded) and unloads
   after ten quiet minutes.
 - **Knowledge date:** the model doesn't know exactly when its training data ends, so it's told
   never to name a cutoff year.

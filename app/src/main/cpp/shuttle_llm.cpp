@@ -157,11 +157,9 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jst
     cp.n_batch = 512;
     cp.n_threads = n_write;
     cp.n_threads_batch = n_read;
-    // The chat memory (KV cache) in 8 bits instead of 16: about 0.5 GB instead of 1 GB at this
-    // context size. llama.cpp needs flash attention for that.
-    cp.type_k = GGML_TYPE_Q8_0;
-    cp.type_v = GGML_TYPE_Q8_0;
-    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    // The chat memory (KV cache) stays in 16 bits. In 8 bits it would take 0.5 GB less, but
+    // llama.cpp's fast attention code can't use it, and reading with a few thousand tokens
+    // already in the chat (the instructions alone are 3,600) took more than twice as long.
     llama_context * ctx = llama_init_from_model(model, cp);
     if (!ctx) {
         LOGE("could not create context");
