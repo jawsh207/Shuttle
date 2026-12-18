@@ -191,9 +191,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   call half-written. To keep this cheap on a phone, each word is picked first and only that
   word is checked against the grammar; all ~100,000 possible tokens are checked only when the
   grammar refuses it (`shuttle_llm.cpp`).
-- **Speed test.** In Shuttle Debug, Settings › Model › Speed test times reading and writing
-  with 2 to 8 threads and names the processor instructions in use, to choose the best for a
-  phone. Shuttle itself uses up to four threads.
+- **Threads.** Phones mix fast and slow cores, and the model's threads wait for each other, so
+  `llm/Cores.kt` reads prompts with as many threads as there are fast cores (up to six) and writes with
+  two. The threads are kept between words (`shuttle_llm.cpp`): starting new ones for each word,
+  llama.cpp's default, made writing on a Pixel 8 many times slower. Settings › Model › Speed
+  test in Shuttle Debug times different numbers of threads and names the processor
+  instructions in use.
 - **Timing.** The test build (Shuttle Debug) shows under each model answer how many tokens it
   read and wrote and how long each took, so slow answers can be measured on a real phone.
   After an update changes the model's instructions, the first answer waits while they're read
@@ -432,6 +435,7 @@ timers are created in your own clock app, which rings them.
 | `llm/LlamaEngine.kt` | Kotlin side of the native bridge to llama.cpp |
 | `llm/AnswerService.kt` | Keeps Shuttle running (with a notification) while an answer is written |
 | `llm/LocalModel.kt` | Loads the model when needed, streams replies, unloads when idle |
+| `llm/Cores.kt` | Fast and slow processor cores, and how many threads to read and write with |
 | `llm/ModelManager.kt` | The model's state: download, check, install, update, delete |
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |

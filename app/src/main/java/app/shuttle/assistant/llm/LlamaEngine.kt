@@ -18,8 +18,8 @@ object LlamaEngine {
         fun onPiece(bytes: ByteArray): Boolean
     }
 
-    /** Loads a GGUF model; returns a handle, or 0 if it couldn't be loaded. */
-    external fun nativeLoad(path: String, nCtx: Int, nThreads: Int): Long
+    /** Loads a GGUF model, to read and write with that many threads; returns a handle, or 0 if it couldn't be loaded. */
+    external fun nativeLoad(path: String, nCtx: Int, nRead: Int, nWrite: Int): Long
 
     /**
      * Streams a reply to [prompt]; with [maxTokens] 0 it only reads the prompt (warm-up).
@@ -48,8 +48,12 @@ object LlamaEngine {
 
     external fun nativeFree(handle: Long)
 
-    /** Milliseconds to read [read] tokens and to write [write], with [threads]; -1s if stopped. Clears what was read. */
-    external fun nativeSpeed(handle: Long, threads: Int, read: Int, write: Int): LongArray
+    /**
+     * Milliseconds to read [read] tokens and to write [write], with [threads]; -1s if stopped.
+     * [kept]: threads that stay, as for replies, rather than new ones each step; [cores]: pinned
+     * to these, if any. Clears what was read, and leaves the threads so: free the model after.
+     */
+    external fun nativeSpeed(handle: Long, threads: Int, read: Int, write: Int, kept: Boolean, cores: IntArray): LongArray
 
     /** The processor instructions used for the model's weights ("I8MM"), known once a model has loaded. */
     external fun nativeInstructions(): String

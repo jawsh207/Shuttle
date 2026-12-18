@@ -27,7 +27,7 @@ object LocalModel {
 
     /** Tokens read and written for each line of the speed test. */
     private const val SPEED_READ = 512
-    private const val SPEED_WRITE = 32
+    private const val SPEED_WRITE = 16
 
     /** Reads at least this long (in tokens) show their progress. */
     private const val LONG_READ = 300
@@ -250,8 +250,9 @@ object LocalModel {
     /**
      * The debug build's speed test: how fast this phone reads and writes with different numbers
      * of threads, and which processor instructions are in use. [onUpdate] gets the growing
-     * report on the main thread, and true when it's finished. Four threads (what Shuttle uses)
-     * runs again at the end, to show how much the phone slowed down from the heat meanwhile.
+     * report on the main thread, and true when it's finished. "Pinned" keeps each thread on one
+     * fast core. Four threads run again near the end, to show how much the heat slowed the
+     * phone down meanwhile, then "the old way": new threads for every step, as llama.cpp does by itself.
      */
     fun speedTest(file: File, onUpdate: (String, Boolean) -> Unit) {
         main.removeCallbacks(unload)
@@ -266,23 +267,32 @@ object LocalModel {
                     report.clear().append("The model couldn't be loaded.")
                     return@execute
                 }
-                val cores = Runtime.getRuntime().availableProcessors()
-                report.clear().append("${android.os.Build.MODEL}, $cores cores, instructions: ${LlamaEngine.nativeInstructions().ifEmpty { "basic" }}\n")
+                val speeds = Cores.speeds()
+                val count = Runtime.getRuntime().availableProcessors()
+                report.clear().append(
+                    "${android.os.Build.MODEL}, $count cores (${Cores.describe(speeds)}), instructions: ${LlamaEngine.nativeInstructions().ifEmpty { "basic" }}\n" +
+                        "Shuttle reads with ${Cores.reading(speeds)} threads and writes with ${Cores.WRITING}\n",
+                )
                 show()
                 // A first short run wakes the fast cores up, so the first result isn't unfairly slow.
-                LlamaEngine.nativeSpeed(handle, 4, 128, 8)
-                for ((i, threads) in (listOf(2, 3, 4, 5, 6, 8).filter { it <= cores } + 4).withIndex()) {
-                    if (cancelled) break
-                    val (read, write) = LlamaEngine.nativeSpeed(handle, threads, SPEED_READ, SPEED_WRITE).toList()
-                    if (read <= 0 || write <= 0) break
+                LlamaEngine.nativeSpeed(handle, 4, 128, 8, true, IntArray(0))
+                fun run(name: String, threads: Int, kept: Boolean = true, cores: List<Int> = emptyList()): Boolean {
+                    if (cancelled) return false
+                    val (read, write) = LlamaEngine.nativeSpeed(handle, threads, SPEED_READ, SPEED_WRITE, kept, cores.toIntArray()).toList()
+                    if (read <= 0 || write <= 0) return false
                     report.append(
                         String.format(
-                            java.util.Locale.US, "\n%d threads%s: reads %.0f/s, writes %.1f/s", threads,
-                            if (threads == 4 && i > 2) " again" else "", SPEED_READ * 1000.0 / read, SPEED_WRITE * 1000.0 / write,
+                            java.util.Locale.US, "\n%d threads%s: reads %.0f/s, writes %.1f/s",
+                            threads, name, SPEED_READ * 1000.0 / read, SPEED_WRITE * 1000.0 / write,
                         ),
                     )
                     show()
+                    return true
                 }
+                val fast = Cores.fast(speeds)
+                val ok = listOf(2, 3, 4, 5, 6, 8).filter { it <= count }.all { run("", it) } &&
+                    listOf(2, 4, fast.size).distinct().filter { it in 2..fast.size }.all { run(" pinned", it, cores = fast.take(it)) }
+                if (ok) run(" again", 4) && run(" the old way", 4, kept = false)
             } catch (e: Throwable) {
                 report.append("\nThe test stopped: ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -317,8 +327,7 @@ object LocalModel {
         if (handle != 0L && loadedPath == file.path) return true
         release()
         if (!file.exists()) return false
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8).let { if (it > 4) 4 else it }
-        handle = LlamaEngine.nativeLoad(file.path, CONTEXT, threads)
+        handle = LlamaEngine.nativeLoad(file.path, CONTEXT, Cores.reading(Cores.speeds()), Cores.WRITING)
         loadedPath = if (handle != 0L) file.path else null
         if (handle == 0L) return false
         // Restore the instructions already read on an earlier run; a file from another model or
