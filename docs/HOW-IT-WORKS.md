@@ -144,7 +144,8 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   soon as it has drawn its first frame, so the screen isn't slowed down), including coming
   back to Shuttle after the model was unloaded, and a question only has to read its own
   words. The instructions only change with an update, so the saved copy stays valid; the date
-  goes in a separate short note after them. The model's memory (about 3 GB) is freed after ten
+  goes in a separate short note after them. The model's memory (about 2.6 GB: the model itself, and 0.5 GB for
+  the chat, kept in 8 bits instead of 16 to halve it) is freed after ten
   quiet minutes with Shuttle out of view; while the chat or panel is showing, it stays loaded. The context is capped at 12,000 tokens: the instructions and tool list take
   about 3,500, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
   tokens. Sampling is gentle (temperature 0.3, with min-p and a light repeat penalty so a
@@ -190,6 +191,9 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   call half-written. To keep this cheap on a phone, each word is picked first and only that
   word is checked against the grammar; all ~100,000 possible tokens are checked only when the
   grammar refuses it (`shuttle_llm.cpp`).
+- **Speed test.** In Shuttle Debug, Settings › Model › Speed test times reading and writing
+  with 2 to 8 threads and names the processor instructions in use, to choose the best for a
+  phone. Shuttle itself uses up to four threads.
 - **Timing.** The test build (Shuttle Debug) shows under each model answer how many tokens it
   read and wrote and how long each took, so slow answers can be measured on a real phone.
   After an update changes the model's instructions, the first answer waits while they're read

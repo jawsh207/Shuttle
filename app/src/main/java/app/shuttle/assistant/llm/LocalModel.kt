@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * once per model: afterwards its state is saved to a file ([configure]'s folder), and every
  * later load restores it in a moment instead of reading it again. [prepare] does this as soon
  * as the assistant opens (just after its first frame), so a request only has to read the new
- * words. The model holds about 3 GB while loaded and is let go after ten quiet minutes.
+ * words. The model holds about 2.6 GB while loaded and is let go after ten quiet minutes.
  *
  * The context is capped at 12K tokens: the instructions and tool list (about 3.5K), the chat
  * so far, a shared article and a reply fit, using far less memory than the model's full 128K.
@@ -24,6 +24,10 @@ object LocalModel {
 
     private const val CONTEXT = 12288
     private const val IDLE_UNLOAD_MS = 10 * 60 * 1000L
+
+    /** Tokens read and written for each line of the speed test. */
+    private const val SPEED_READ = 512
+    private const val SPEED_WRITE = 32
 
     /** Reads at least this long (in tokens) show their progress. */
     private const val LONG_READ = 300
@@ -88,11 +92,11 @@ object LocalModel {
         this.grammar = grammar
     }
 
-    /** One file per model and instructions; a change to either reads them afresh. */
+    /** One file per model, instructions and kind of chat memory (8-bit); a change to either reads them afresh. */
     private fun stateFile(model: File): File? {
         val dir = stateDir ?: return null
         if (prefix.isEmpty()) return null
-        val key = Integer.toHexString(prefix.hashCode()) + "-" + prefix.length
+        val key = Integer.toHexString(prefix.hashCode()) + "-" + prefix.length + "-q8"
         return File(dir, "${model.nameWithoutExtension}-$key.state")
     }
 
@@ -239,6 +243,52 @@ object LocalModel {
             } finally {
                 reading = false
                 main.postDelayed(unload, IDLE_UNLOAD_MS)
+            }
+        }
+    }
+
+    /**
+     * The debug build's speed test: how fast this phone reads and writes with different numbers
+     * of threads, and which processor instructions are in use. [onUpdate] gets the growing
+     * report on the main thread, and true when it's finished. Four threads (what Shuttle uses)
+     * runs again at the end, to show how much the phone slowed down from the heat meanwhile.
+     */
+    fun speedTest(file: File, onUpdate: (String, Boolean) -> Unit) {
+        main.removeCallbacks(unload)
+        cancelled = false
+        worker.execute {
+            val report = StringBuilder()
+            fun show(done: Boolean = false) = report.toString().let { text -> main.post { onUpdate(text, done) } }
+            try {
+                report.append("Loading the model…")
+                show()
+                if (!ensureLoaded(file)) {
+                    report.clear().append("The model couldn't be loaded.")
+                    return@execute
+                }
+                val cores = Runtime.getRuntime().availableProcessors()
+                report.clear().append("${android.os.Build.MODEL}, $cores cores, instructions: ${LlamaEngine.nativeInstructions().ifEmpty { "basic" }}\n")
+                show()
+                // A first short run wakes the fast cores up, so the first result isn't unfairly slow.
+                LlamaEngine.nativeSpeed(handle, 4, 128, 8)
+                for ((i, threads) in (listOf(2, 3, 4, 5, 6, 8).filter { it <= cores } + 4).withIndex()) {
+                    if (cancelled) break
+                    val (read, write) = LlamaEngine.nativeSpeed(handle, threads, SPEED_READ, SPEED_WRITE).toList()
+                    if (read <= 0 || write <= 0) break
+                    report.append(
+                        String.format(
+                            java.util.Locale.US, "\n%d threads%s: reads %.0f/s, writes %.1f/s", threads,
+                            if (threads == 4 && i > 2) " again" else "", SPEED_READ * 1000.0 / read, SPEED_WRITE * 1000.0 / write,
+                        ),
+                    )
+                    show()
+                }
+            } catch (e: Throwable) {
+                report.append("\nThe test stopped: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                // The test replaced what the model had read and its thread count: load afresh next time.
+                release()
+                show(done = true)
             }
         }
     }

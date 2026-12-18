@@ -33,8 +33,9 @@ class ModelPromptsTest {
         // so growth should be a choice: raise this deliberately, not by accident.
         val size = ModelPrompts.prefix().length
         // About 3.6K tokens: read once per model and saved, but it shares the 12K context with
-        // the chat, shared text and the reply. Raised from 13,500 for the situation examples.
-        assertTrue("prefix is $size chars", size < 14000)
+        // the chat, shared text and the reply. Raised from 13,500 for the situation examples,
+        // and from 14,000 for the alarms and timers tools.
+        assertTrue("prefix is $size chars", size < 14700)
     }
 
     @Test fun promptStartIsStableAndDatedOnly() {

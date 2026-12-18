@@ -2,7 +2,6 @@ package app.shuttle.assistant.ui
 
 import android.app.role.RoleManager
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.shuttle.assistant.assist.AssistActivity
 import app.shuttle.assistant.chats.ChatPrefs
 import app.shuttle.assistant.engine.Access
+import app.shuttle.assistant.llm.LocalModel
 import app.shuttle.assistant.llm.ModelManager
 import app.shuttle.assistant.tools.accessSettingsIntent
 import app.shuttle.assistant.tools.hasAccess
@@ -184,13 +185,11 @@ fun SettingsScreen(chatPrefs: ChatPrefs, onDeleteAllChats: () -> Unit, onBack: (
                     add(Access.CONTACTS to "Find people by name for calls and texts.")
                     add(Access.PHONE to "Place calls you've confirmed.")
                     add(Access.SMS to "Send texts you've confirmed.")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        add(Access.NEARBY_DEVICES to "Ask to turn on Bluetooth.")
-                    }
+                    add(Access.NEARBY_DEVICES to "Ask to turn on Bluetooth.")
                     add(Access.CALENDAR to "Tell you what's on your calendar.")
                     add(Access.CALL_LOG to "Tell you who called, and call them back.")
                     add(Access.LOCATION to "The weather where you are, when you don't name a place.")
-                    if (Build.VERSION.SDK_INT >= 33) add(Access.NOTIFY to "Show reminders.")
+                    add(Access.NOTIFY to "Show reminders.")
                 }
                 Section(
                     "Permissions",
@@ -435,7 +434,7 @@ private fun MemorySection(expanded: Boolean, onToggle: () -> Unit) {
 /**
  * The model: what it is, whether it's downloaded, and the download itself. State comes from
  * [ModelManager], so progress moves on its own. Tapping Download asks to show notifications
- * first (Android 13+) so the progress notification appears; the download runs either way.
+ * first so the progress notification appears; the download runs either way.
  */
 @Composable
 private fun ModelSection(expanded: Boolean, onToggle: () -> Unit, onDelete: () -> Unit, onChanged: () -> Unit) {
@@ -449,7 +448,7 @@ private fun ModelSection(expanded: Boolean, onToggle: () -> Unit, onDelete: () -
         pendingSpec = null
     }
     fun download(which: app.shuttle.assistant.llm.ModelSpec = spec) {
-        val needsAsk = Build.VERSION.SDK_INT >= 33 &&
+        val needsAsk =
             context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
         if (needsAsk) {
             pendingSpec = which
@@ -525,6 +524,7 @@ private fun ModelSection(expanded: Boolean, onToggle: () -> Unit, onDelete: () -
                             }
                             OutlinedButton(onClick = onDelete) { Text("Delete") }
                         }
+                        if (context.packageName.endsWith(".debug")) SpeedTest(state.file)
                     }
                     is ModelManager.State.Failed -> {
                         Text(state.message, style = small, color = MaterialTheme.colorScheme.error)
@@ -556,6 +556,29 @@ private fun ModelSection(expanded: Boolean, onToggle: () -> Unit, onDelete: () -
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+    }
+}
+
+/**
+ * Shuttle Debug only: times the model with different numbers of threads, to choose the best
+ * for a phone. The result can be selected and copied.
+ */
+@Composable
+private fun SpeedTest(model: java.io.File) {
+    var report by rememberSaveable { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    OutlinedButton(
+        enabled = !running,
+        onClick = {
+            running = true
+            LocalModel.speedTest(model) { text, done ->
+                report = text
+                running = !done
+            }
+        },
+    ) { Text(if (running) "Testing, a minute or two…" else "Speed test") }
+    if (report.isNotEmpty()) {
+        SelectionContainer { Text(report, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

@@ -51,6 +51,15 @@ object ModelPrompts {
             "quick_setting", "Turn a Quick Settings tile on or off by its name (battery saver, night light, data saver...).",
             listOf(Param("name", ParamType.STRING, "The tile's name."), StateParam),
         ),
+        "alarms" to ToolSpec(
+            "alarms", "Tell when the next alarm is, show the alarms, or turn one off.",
+            listOf(
+                Param("action", ParamType.STRING, "What to do.", options = listOf("next", "show", "cancel")),
+                Param("hour", ParamType.INTEGER, "Hour (0-23) of the alarm to turn off, if said.", required = false),
+                Param("minute", ParamType.INTEGER, "Its minute.", required = false),
+                Param("day", ParamType.STRING, "tomorrow, if they said tomorrow's alarm.", required = false, options = listOf("tomorrow")),
+            ),
+        ),
     )
 
     /** Short, model-facing tool descriptions. Names other than the two below are real tools. */
@@ -72,7 +81,7 @@ object ModelPrompts {
             "open_app", "navigate", "battery_status", "date_time",
             "weather", "set_reminder", "calendar_events", "add_event", "read_notifications", "reply_message",
             "phone_action", "open_settings", "camera", "contact_info", "send_email", "add_note",
-            "play_music", "reminders", "call_log",
+            "play_music", "reminders", "call_log", "alarms", "timers",
         )
         keep.forEach { name -> add(shorter[name] ?: ToolSchemas.find(name)!!) }
         add(

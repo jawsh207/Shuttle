@@ -60,7 +60,16 @@ bool should_abort(void * data) {
     return static_cast<Engine *>(data)->abort.load();
 }
 
+// Which processor instructions KleidiAI picked for the model's 4-bit weights ("I8MM",
+// "DOTPROD"...): it only says so in llama.cpp's log, while the model loads.
+std::string g_instructions;
+
 void log_callback(ggml_log_level level, const char * text, void *) {
+    static const char kernel[] = "primary q4 kernel feature ";
+    if (const char * found = strstr(text, kernel)) {
+        g_instructions = found + sizeof(kernel) - 1;
+        while (!g_instructions.empty() && g_instructions.back() == '\n') g_instructions.pop_back();
+    }
     if (level >= GGML_LOG_LEVEL_ERROR) {
         __android_log_print(ANDROID_LOG_ERROR, TAG, "%s", text);
     }
@@ -125,6 +134,11 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeLoad(JNIEnv * env, jobject, jst
     cp.n_batch = 512;
     cp.n_threads = n_threads;
     cp.n_threads_batch = n_threads;
+    // The chat memory (KV cache) in 8 bits instead of 16: about 0.5 GB instead of 1 GB at this
+    // context size. llama.cpp needs flash attention for that.
+    cp.type_k = GGML_TYPE_Q8_0;
+    cp.type_v = GGML_TYPE_Q8_0;
+    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     llama_context * ctx = llama_init_from_model(model, cp);
     if (!ctx) {
         LOGE("could not create context");
@@ -232,6 +246,7 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
         llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.95f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
+        // This value means "a new random seed each time", so asking again can answer differently.
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
 
@@ -359,6 +374,45 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeFree(JNIEnv *, jobject, jlong h
     if (e->ctx) llama_free(e->ctx);
     if (e->model) llama_model_free(e->model);
     delete e;
+}
+
+// For the debug build's speed test: reads n_read tokens and writes n_write with n_threads
+// threads, and returns the milliseconds each took (-1, -1 if it was stopped or failed). The
+// tokens are arbitrary, since only the speed matters, and what the model had read is dropped.
+JNIEXPORT jlongArray JNICALL
+Java_app_shuttle_assistant_llm_LlamaEngine_nativeSpeed(JNIEnv * env, jobject, jlong handle, jint n_threads, jint n_read, jint n_write) {
+    auto * e = reinterpret_cast<Engine *>(handle);
+    jlong out[2] = { -1, -1 };
+    if (e && n_read > 0 && n_write > 0 && n_read + n_write < static_cast<int>(llama_n_ctx(e->ctx))) {
+        e->abort = false;
+        e->cached.clear();
+        llama_memory_clear(llama_get_memory(e->ctx), true);
+        llama_set_n_threads(e->ctx, n_threads, n_threads);
+        std::vector<llama_token> tokens(static_cast<size_t>(n_read));
+        for (int i = 0; i < n_read; ++i) tokens[static_cast<size_t>(i)] = 1000 + (i * 37) % 5000;
+        const long read_start = now_ms();
+        bool ok = feed(*e, tokens, 0);
+        const long read_ms = now_ms() - read_start;
+        const long write_start = now_ms();
+        for (int i = 0; ok && i < n_write; ++i) {
+            tokens.push_back(1000 + i);
+            ok = feed(*e, tokens, tokens.size() - 1);
+        }
+        if (ok) {
+            out[0] = read_ms;
+            out[1] = now_ms() - write_start;
+        }
+        llama_memory_clear(llama_get_memory(e->ctx), true);
+    }
+    jlongArray result = env->NewLongArray(2);
+    env->SetLongArrayRegion(result, 0, 2, out);
+    return result;
+}
+
+// The processor instructions in use for the model's weights, once a model has been loaded.
+JNIEXPORT jstring JNICALL
+Java_app_shuttle_assistant_llm_LlamaEngine_nativeInstructions(JNIEnv * env, jobject) {
+    return env->NewStringUTF(g_instructions.c_str());
 }
 
 // The last reply's timing: tokens read, ms reading, tokens written, ms writing.
