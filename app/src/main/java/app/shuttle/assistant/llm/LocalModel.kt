@@ -274,7 +274,7 @@ object LocalModel {
                 val count = Runtime.getRuntime().availableProcessors()
                 report.clear().append(
                     "${android.os.Build.MODEL}, $count cores (${Cores.describe(speeds)}), instructions: ${LlamaEngine.nativeInstructions().ifEmpty { "basic" }}\n" +
-                        "Shuttle reads with ${Cores.reading(speeds)} threads and writes with ${Cores.writing(speeds)}\n",
+                        "Shuttle uses ${Cores.threads(speeds)} threads\n",
                 )
                 show()
                 // A first short run wakes the fast cores up, so the first result isn't unfairly slow.
@@ -300,7 +300,7 @@ object LocalModel {
                 if (ok && !cancelled) {
                     report.append("\n\nWith a long chat: loading $SPEED_LOADED tokens")
                     show()
-                    listOf(Cores.reading(speeds), 4, 2).distinct().all { run(it, loaded = SPEED_LOADED, reads = 32) }
+                    listOf(Cores.threads(speeds), 4, 2).distinct().all { run(it, loaded = SPEED_LOADED, reads = 32) }
                 }
             } catch (e: Throwable) {
                 report.append("\nThe test stopped: ${e.message ?: e.javaClass.simpleName}")
@@ -336,8 +336,8 @@ object LocalModel {
         if (handle != 0L && loadedPath == file.path) return true
         release()
         if (!file.exists()) return false
-        val speeds = Cores.speeds()
-        handle = LlamaEngine.nativeLoad(file.path, CONTEXT, Cores.reading(speeds), Cores.writing(speeds))
+        val threads = Cores.threads(Cores.speeds())
+        handle = LlamaEngine.nativeLoad(file.path, CONTEXT, threads, threads)
         loadedPath = if (handle != 0L) file.path else null
         if (handle == 0L) return false
         // Restore the instructions already read on an earlier run; a file from another model or

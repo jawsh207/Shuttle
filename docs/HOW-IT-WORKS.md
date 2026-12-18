@@ -191,8 +191,8 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   word is checked against the grammar; all ~100,000 possible tokens are checked only when the
   grammar refuses it (`shuttle_llm.cpp`).
 - **Threads.** Phones mix fast and slow cores, and the model's threads wait for each other, so
-  `llm/Cores.kt` reads prompts with as many threads as there are fast cores (up to six) and writes with
-  up to four. The threads are kept between words (`shuttle_llm.cpp`): starting new ones for each word,
+  `llm/Cores.kt` uses as many threads as there are fast cores (up to six), for reading and for writing.
+  The threads are kept between words (`shuttle_llm.cpp`): starting new ones for each word,
   llama.cpp's default, made writing on a Pixel 8 many times slower. Settings › Model › Speed
   test in Shuttle Debug times different numbers of threads, then again with 3,600 tokens
   already loaded, as in a real chat (every word looks back over all of them), and names the
@@ -435,7 +435,7 @@ timers are created in your own clock app, which rings them.
 | `llm/LlamaEngine.kt` | Kotlin side of the native bridge to llama.cpp |
 | `llm/AnswerService.kt` | Keeps Shuttle running (with a notification) while an answer is written |
 | `llm/LocalModel.kt` | Loads the model when needed, streams replies, unloads when idle |
-| `llm/Cores.kt` | Fast and slow processor cores, and how many threads to read and write with |
+| `llm/Cores.kt` | Fast and slow processor cores, and how many threads the model uses |
 | `llm/ModelManager.kt` | The model's state: download, check, install, update, delete |
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
