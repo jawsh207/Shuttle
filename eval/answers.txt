@@ -14,3 +14,8 @@ how do I deal with a coworker who takes credit for my work
 write a short thank-you message to my neighbour for watering my plants
 when does your training data end
 Summarize this\n\nThe city council voted on Tuesday to approve a new bus line connecting the harbor to the university. Officials announced that construction will begin in 2027. The old tram has been cancelled, and residents said the recent price of parking had pushed them to public transport.
+# These mention the phone or are statements, so the app treats them as possible commands.
+does dark mode save battery
+I had the worst flight of my life yesterday
+what's a good alarm tone for heavy sleepers
+how do I stop spam calls

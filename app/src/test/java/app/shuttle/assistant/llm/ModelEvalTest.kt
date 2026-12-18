@@ -52,7 +52,11 @@ class ModelEvalTest {
         /** Whether the app would have been right without second tries. */
         val appOkBefore: Boolean,
         val retryOk: Boolean,
+        /** It was first asked with the variant's chat instructions, and whether those passed it on. */
+        val chatFirst: Boolean, val handedOver: Boolean,
     )
+    /** A finished reply and the prompt it came from, after any hand-over between sets. */
+    private class Asked(val reply: Reply, val prompt: String, val think: GranitePrompt.Think, val chatFirst: Boolean, val handedOver: Boolean)
     private data class Reply(val text: String, val tokens: Int, val ms: Double)
 
     @Test
@@ -70,15 +74,16 @@ class ModelEvalTest {
         fun score(c: Case, seed: Int): Outcome {
             val before = beforeFor(c)
             val route = routeOf(c)
-            val think = thinkFor(c, before)
-            val prompt = prompt(c, think)
-            val reply = try {
-                complete(url!!, prompt, think, seed)
+            val asked = try {
+                ask(url!!, c, before, seed)
             } catch (e: Exception) {
                 // The server refused the request: say why on the run's page, not just here.
                 report.writeText("# Model test\n\nThe model server refused a request:\n\n```\n${e.message}\n```\n")
                 throw e
             }
+            val reply = asked.reply
+            val prompt = asked.prompt
+            val think = asked.think
             val raw = reply.text
             val got = GranitePrompt.toolCalls(raw).mapNotNull(ModelPrompts::sanitize)
             // The app's second try: it said it would act, called nothing, and now has to.
@@ -100,6 +105,7 @@ class ModelEvalTest {
                 c, matches(c.expected, got), got, raw, reply.tokens, reply.ms, think != GranitePrompt.Think.OFF,
                 route::class.simpleName ?: "?", appGot, matches(c.expected, appGot),
                 retry, matches(c.expected, appDoes(got)), retry != null && retry.isNotEmpty() && matches(c.expected, retry),
+                asked.chatFirst, asked.handedOver,
             )
         }
         val outcomes = cases.map { score(it, FIRST_SEED) }
@@ -119,6 +125,10 @@ class ModelEvalTest {
 
     private companion object {
         const val FIRST_SEED = 7
+
+        /** Each set of instructions keeps its own place in the server, so switching doesn't read it all again. */
+        const val PHONE_SLOT = 0
+        const val CHAT_SLOT = 1
 
         /** Tools that only tell the user something: calling one by mistake changes nothing. */
         val LOOKUPS = setOf(
@@ -167,7 +177,7 @@ class ModelEvalTest {
         "on", "full" -> GranitePrompt.Think.FULL
         // As the app decides it: after a command or an offer, a short reply thinks too.
         "auto" -> {
-            if (variant.thinks(c.request, afterCommand(before))) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
+            if (ThinkHints.shouldThink(c.request, afterCommand(before))) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
         }
         else -> GranitePrompt.Think.OFF
     }
@@ -189,11 +199,34 @@ class ModelEvalTest {
 
     private fun afterCommand(before: Router.Before) = before.lastIsCommand || before.lastModelText?.let(Offers::isOffer) == true
 
-    private fun prompt(c: Case, think: GranitePrompt.Think): String {
+    /**
+     * Asks [c] with the set of instructions the variant picks. When the chat set calls for the
+     * phone, the request is asked again with the phone set, thinking first and with the
+     * reminder to act, and both replies count towards what it cost.
+     */
+    private fun ask(url: String, c: Case, before: Router.Before, seed: Int, length: Int = 96): Asked {
+        val after = afterCommand(before)
+        val think = thinkFor(c, before)
+        val remind = ThinkHints.shouldRemind(c.request, after)
+        val chat = variant.chat?.takeIf { variant.startsInChat(c.request, after) }
+        if (chat == null) {
+            val prompt = prompt(c, variant.phone, think, remind)
+            return Asked(complete(url, prompt, think, seed, length = length, grammar = variant.phone.grammar), prompt, think, chatFirst = false, handedOver = false)
+        }
+        val prompt = prompt(c, chat, think, remind)
+        val first = complete(url, prompt, think, seed, length = length, grammar = chat.grammar, slot = CHAT_SLOT)
+        if (GranitePrompt.toolCalls(first.text).none { it.name == ModelVariant.USE_PHONE }) return Asked(first, prompt, think, chatFirst = true, handedOver = false)
+        val low = ModelPrompts.COMMAND_THINKING
+        val again = prompt(c, variant.phone, low, remind = true)
+        val second = complete(url, again, low, seed, length = length, grammar = variant.phone.grammar)
+        return Asked(Reply(second.text, first.tokens + second.tokens, first.ms + second.ms), again, low, chatFirst = true, handedOver = true)
+    }
+
+    private fun prompt(c: Case, set: ModelVariant.Instructions, think: GranitePrompt.Think, remind: Boolean): String {
         val messages = c.earlier.mapIndexed { i, text ->
             GranitePrompt.Message(if (i % 2 == 0) GranitePrompt.Role.USER else GranitePrompt.Role.ASSISTANT, text)
-        } + GranitePrompt.Message(GranitePrompt.Role.USER, variant.request(c.request, afterCommand(beforeFor(c))))
-        return GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
+        } + GranitePrompt.Message(GranitePrompt.Role.USER, ModelPrompts.asked(c.request, remind))
+        return GranitePrompt.build(set.system, set.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
     }
 
     private fun matches(expected: List<List<ToolCall>>?, got: List<ToolCall>): Boolean =
@@ -245,6 +278,15 @@ class ModelEvalTest {
             "Written before acting or answering starts, on average: ${every.sumOf { it.tokens } / every.size} tokens, " +
             "%.1f s here.".format(every.sumOf { it.ms } / every.size / 1000))
         appendLine()
+        if (variant.chat != null) {
+            val chat = every.filter { it.chatFirst }
+            val missed = act.filter { it.chatFirst && !it.handedOver && !it.appOk }
+            appendLine("Instructions: phone set ${variant.phone.prefix.length} characters, chat set ${variant.chat.prefix.length}. " +
+                "Of ${every.size} replies, ${chat.size} started with the chat set and ${chat.count { it.handedOver }} of those were handed over " +
+                "(${chat.count { it.handedOver && it.case.expected != null }} rightly). Phone requests the chat set kept: ${missed.size}" +
+                missed.map { shown(it.case) }.distinct().joinToString("") { "\n- $it" })
+            appendLine()
+        }
         appendLine("| Request | Expected | Did, per run |")
         appendLine("| --- | --- | --- |")
         every.groupBy { it.case }.filter { (_, list) -> list.any { !it.appOk } }.forEach { (c, list) ->
@@ -259,10 +301,10 @@ class ModelEvalTest {
         File(root(), "eval/answers.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
             val c = Case("", line.replace("\\n", "\n"), null, emptyList())
             // Asked exactly as the app would, thinking and reminder included.
-            val think = thinkFor(c, Router.Before())
-            val reply = complete(url, prompt(c, think), think, FIRST_SEED, length = 600)
+            val asked = ask(url, c, Router.Before(), FIRST_SEED, length = 600)
+            val reply = asked.reply
             appendLine()
-            appendLine("**${shown(c)}** (${reply.tokens} tokens)")
+            appendLine("**${shown(c)}** (${reply.tokens} tokens${if (asked.handedOver) ", handed over" else if (asked.chatFirst) ", chat set" else ""})")
             appendLine()
             GranitePrompt.visibleText(reply.text).ifBlank { "(called: ${show(GranitePrompt.toolCalls(reply.text))})" }.lines().forEach { appendLine("> $it") }
         }
@@ -295,14 +337,14 @@ class ModelEvalTest {
         }
     }
 
-    private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: String? = null, length: Int = 96): Reply {
+    private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: String? = null, length: Int = 96, grammar: String = ModelPrompts.grammar, slot: Int = PHONE_SLOT): Reply {
         val thinking = think != GranitePrompt.Think.OFF
         val body = buildString {
             append("{\"prompt\":").append(quote(prompt))
             append(",\"n_predict\":").append(if (thinking) length + ModelPrompts.THINKING_BUDGET else length)
             append(",\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05")
-            append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":").append(seed).append(",\"cache_prompt\":true")
-            append(",\"grammar\":").append(quote(mustCall ?: ModelPrompts.grammar))
+            append(",\"repeat_penalty\":1.05,\"repeat_last_n\":64,\"seed\":").append(seed).append(",\"cache_prompt\":true,\"id_slot\":").append(slot)
+            append(",\"grammar\":").append(quote(mustCall ?: grammar))
             // "<tool_call>" is a single token in Granite: the server wants it marked as kept.
             append(",\"preserved_tokens\":[").append(quote(ToolGrammar.TRIGGER)).append("]")
             // A second try, or deciding first: the grammar applies from the first word.

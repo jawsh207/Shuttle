@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [today]
+        variant: [today, two-sets, two-sets-act]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -87,9 +87,9 @@ jobs:
 
       - name: Start the model
         run: |
-          # The same context size as the app (llm/LocalModel.kt). One slot, so the shared
-          # instructions are read once and reused for every case.
-          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+          # The same context size as the app (llm/LocalModel.kt). A slot for each set of
+          # instructions, so both are read once and reused for every case.
+          nohup llama-build/bin/llama-server -m model.gguf -c 24576 -np 2 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
           for i in $(seq 1 120); do
             curl -sf 127.0.0.1:18080/health && exit 0
             sleep 2
