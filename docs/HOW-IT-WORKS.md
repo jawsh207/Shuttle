@@ -260,9 +260,14 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   DuckDuckGo's page (skipping ads, and spotting its "are you a robot?" page, which counts as no
   results) and writes the results out for the model. The model is told to search for anything
   current or likely to have changed. When it asks for `web_search`, or the user says "search
-  for…"/"look up…", the search runs in the background ("Searching the web…"), the results go
+  for…"/"look up…", the search runs in the background ("Searching the web…"), the top two web pages are
+  opened at the same time ("Reading the top results…", six seconds at most) and the paragraphs
+  that share most words with the question kept (`search/PageText.kt`), about 1,800 characters
+  of each, and the results go
   back to the model as the tool's answer, and it writes the reply from them, with the pages
-  listed as sources under it. One search per question. Shuttle doesn't wait to be told, either
+  listed as sources under it. An answer written from search results can't use phone
+  tools, because a web page could contain words meant to make the model do something. Only
+  https pages with a site name are opened, never addresses on the home network. One search per question. Shuttle doesn't wait to be told, either
   (`engine/SearchHints.kt`): a question plainly about now (news, scores, prices, who holds an
   office, new releases, a recent year) is searched first if it's short (up to 160 characters), and an answer that turns out to be
   "I don't have real-time information" or "want me to search?" is replaced by a search and a
@@ -473,7 +478,7 @@ timers are created in your own clock app, which rings them.
 | `engine/FollowUps.kt` | "Turn it off", "it's still on", "try again": acting on the last command |
 | `engine/Memory.kt` | Facts for the model; "my wife" → a name |
 | `engine/Routines.kt` | Matching a routine's phrase; its lines as commands |
-| `search/PageText.kt` | The readable text of a shared link's page |
+| `search/PageText.kt` | The readable text of a page, and the parts of a search result's page that fit the question |
 | `engine/When.kt` | Days and times as said, for reminders and events |
 | `engine/InstantAnswers.kt` | Arithmetic, unit conversions, time elsewhere |
 | `engine/Weather.kt` | National Weather Service and MET Norway answers; the weather report |

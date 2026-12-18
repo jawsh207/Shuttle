@@ -10,6 +10,8 @@ import java.net.URL
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Looking things up online, with no account, key or server of our own.
@@ -26,6 +28,8 @@ import java.util.Locale
  * - **Wikipedia's search API**, in the phone's language when there is one. Always answers, and
  *   its article introductions are good for "who is…" and "what is…" questions.
  *
+ * The top web results are then opened and read ([readTop]).
+ *
  * Only the search words are sent, nothing else from the chat, and never more than a short
  * query ([SearchHints.cap]). Wikipedia and OpenStreetMap are told which app is asking, as both
  * require; Wikipedia limits apps that don't say. Runs on a background thread.
@@ -37,6 +41,10 @@ object WebSearch {
     class Blocked : IOException("network access is blocked")
 
     private const val UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+
+    private const val PAGES = 2
+    private const val PAGE_WAIT_MS = 6_000L
+    private const val PAGE_MAX = 500_000
 
     /** Who's asking, with a way to reach the project, for the services that ask apps to say. */
     private const val APP = "Shuttle/1.0 (https://github.com/jawsh207/Shuttle)"
@@ -104,6 +112,61 @@ object WebSearch {
         }
         if (code !in 200..299) throw IOException("The page answered $code")
         return PageText.read(html.take(2_000_000))
+    }
+
+    /**
+     * Opens the top [PAGES] results and adds the parts that fit [query], so the model answers
+     * from the pages and not only from the search's one-line summaries. They're opened at the
+     * same time, and whatever hasn't arrived after [PAGE_WAIT_MS] is left out: a slow site
+     * shouldn't hold up an answer. Wikipedia's and OpenStreetMap's results already carry their
+     * text. Opening a page shows that site the phone's address, as any visit does, and nothing else.
+     */
+    fun readTop(query: String, results: List<SearchResult>): List<SearchResult> {
+        val open = results.filter { it.source == "DuckDuckGo" && PageText.canOpen(it.url) }.take(PAGES)
+        if (open.isEmpty()) return results
+        val pool = Executors.newFixedThreadPool(open.size) { r -> Thread(r, "shuttle-page").apply { isDaemon = true } }
+        try {
+            val jobs = open.map { r ->
+                r.url to pool.submit<String> {
+                    val html = html(r.url)
+                    if (html.isEmpty()) "" else PageText.relevant(PageText.read(html, budget = 40_000).text, query)
+                }
+            }
+            val until = System.nanoTime() + PAGE_WAIT_MS * 1_000_000
+            val pages = jobs.associate { (url, job) ->
+                url to runCatching { job.get((until - System.nanoTime()).coerceAtLeast(1), TimeUnit.NANOSECONDS) }.getOrDefault("")
+            }
+            return results.map { r -> pages[r.url]?.takeIf { it.isNotBlank() }?.let { r.copy(page = it) } ?: r }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    /** A web page's source, at most [PAGE_MAX] characters; empty when it isn't a page or didn't load. */
+    private fun html(url: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 4_000
+        conn.readTimeout = 4_000
+        conn.setRequestProperty("User-Agent", UA)
+        conn.setRequestProperty("Accept", "text/html")
+        conn.setRequestProperty("Accept-Language", Locale.getDefault().toLanguageTag() + ",en;q=0.5")
+        try {
+            if (conn.responseCode !in 200..299 || conn.contentType?.contains("html", ignoreCase = true) != true) return ""
+            // A redirect may have led somewhere that wouldn't have been opened.
+            if (!PageText.canOpen(conn.url.toString())) return ""
+            val out = StringBuilder()
+            conn.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(16_384)
+                while (out.length < PAGE_MAX) {
+                    val n = reader.read(buffer)
+                    if (n < 0) break
+                    out.appendRange(buffer, 0, n)
+                }
+            }
+            return out.toString()
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun blocked(e: IOException) =

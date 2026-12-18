@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Alarms and timers through the clock app's public intents. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- Needed to show the system "turn on Bluetooth?" prompt on Android 12+. -->
+    <!-- Needed to show the system "turn on Bluetooth?" prompt. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- The model download runs as a foreground service with a progress notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Downloading the on-device model (once, by Shuttle itself), checking
          models/manifest.json on GitHub for model updates, and web searches: only the search
-         words go to DuckDuckGo and Wikipedia. Everything else is handled on the phone. -->
+         words go to DuckDuckGo and Wikipedia, and the top results' pages are opened to read. Everything else is handled on the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- "What's on my calendar?" (asked for the first time it's needed). -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -25,9 +25,7 @@
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- The weather where you are, only when no place is named (asked for when first needed). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Reminders ring on time. Android 12 asks for the first; 13+ grants the second to
-         reminder apps. Without either they arrive within a few minutes instead. -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- Reminders ring on time. Granted at install to reminder apps. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Reminders set before a restart are set again after it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -44,7 +42,7 @@
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- "Open <app>": Android 11+ hides other apps unless we say which ones we look for. -->
+    <!-- "Open <app>": Android hides other apps unless we say which ones we look for. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

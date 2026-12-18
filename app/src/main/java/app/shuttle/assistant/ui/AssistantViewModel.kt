@@ -58,7 +58,7 @@ import java.util.concurrent.Executors
  * requested by the model, for a question plainly about now, or after the model answers "I
  * don't have real-time information": see SearchHints) runs in the background, then the model
  * answers from the results,
- * which are listed as sources under the answer; if the search fails, it answers from what it knows
+ * which are listed as sources under the answer (and can't make it use phone tools); if the search fails, it answers from what it knows
  * and the card says nothing was checked. Without the model, the results are shown. Text given to
  * work on (pasted or shared, see GivenText) is never searched for automatically. Before the model
  * is downloaded, the answer says so and points to Settings.
@@ -570,7 +570,9 @@ class AssistantViewModel : ViewModel() {
                         val words = SearchHints.queryFor(asked)
                         return@generate searchThenAnswer(context, model, messages, placeholderId, words, searchCall(words), after)
                     }
-                    val actions = calls.filter { it.name != "web_search" }
+                    // Nothing on the phone is changed by an answer written from search results:
+                    // a web page could contain words meant to make the model do something.
+                    val actions = if (round > 0) emptyList() else calls.filter { it.name != "web_search" }
                     // It said it would do it, but called nothing: once more, and this time it has to.
                     if (think && actions.isEmpty() && !stopped && ActionClaims.shouldRetry(asked, text)) {
                         return@generate actOnClaim(context, asked, model, GranitePrompt.thenCall(prompt, event.raw), placeholderId, event.timing, after)
@@ -664,7 +666,7 @@ class AssistantViewModel : ViewModel() {
     ) {
         val asked = exchanges.firstOrNull { it.id == placeholderId }?.asked ?: query
         replace(placeholderId) { it.copy(result = ToolResult.Done(""), status = "Searching the web…") }
-        searchWeb(query) { results, error ->
+        searchWeb(query, readPages = true, onFound = { replace(placeholderId) { it.copy(status = "Reading the top results…") } }) { results, error ->
             if (stopped) {
                 replace(placeholderId) { it.copy(result = ToolResult.Done(STOPPED), thinking = false) }
                 thinking = false
@@ -715,13 +717,24 @@ class AssistantViewModel : ViewModel() {
     private val background = Executors.newSingleThreadExecutor { r -> Thread(r, "shuttle-search") }
     private val mainThread = Handler(Looper.getMainLooper())
 
-    /** Runs [WebSearch] off the main thread; [done] gets results or a message for the user. */
-    private fun searchWeb(query: String, done: (List<SearchResult>?, String?) -> Unit) {
+    /**
+     * Runs [WebSearch] off the main thread; [done] gets results or a message for the user. With
+     * [readPages], the top results are also opened and read, after [onFound].
+     */
+    private fun searchWeb(query: String, readPages: Boolean = false, onFound: () -> Unit = {}, done: (List<SearchResult>?, String?) -> Unit) {
         background.execute {
             val (results, error) = try {
                 // Place questions ("is the library open") search near the phone, if it may know where it is.
                 val near = if (SearchKinds.kind(query) == SearchKinds.Kind.PLACE) appContext?.let { WeatherTool.approximateLocation(it) } else null
-                WebSearch.search(query, near) to null
+                val found = WebSearch.search(query, near)
+                val read = if (readPages && found.isNotEmpty() && !stopped) {
+                    mainThread.post(onFound)
+                    // Unreadable pages only mean a shorter answer, never a failed search.
+                    runCatching { WebSearch.readTop(query, found) }.getOrDefault(found)
+                } else {
+                    found
+                }
+                read to null
             } catch (_: WebSearch.Blocked) {
                 null to "$UNCHECKED: Shuttle isn't allowed to use the network. Turn on its Network permission in App info."
             } catch (e: Exception) {

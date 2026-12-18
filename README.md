@@ -123,7 +123,8 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
 
 For anything current ("who's the current president of France?", "latest GrapheneOS release")
 the model searches the web first and answers from the results, which are listed as **Sources**
-under the answer; tap one to open it. Short questions plainly about now (news, scores, prices, who holds an office) are searched
+under the answer; tap one to open it. It opens the top two web pages to read them, not only
+the search's summaries. Short questions plainly about now (news, scores, prices, who holds an office) are searched
 straight away, and if the model ever answers "I don't have real-time information" instead,
 Shuttle searches and answers again rather than asking you to. You can also ask outright:
 "search for…", "look up…",
@@ -140,6 +141,9 @@ themselves.
   search would help, it writes a few words of its own. For a place question,
   also a box of about 25 km around the phone's location, rounded to about a kilometre (only
   with the Location permission; without it, place questions use the web search).
+- **Pages it opens:** Shuttle visits the top two results itself, so those sites see a visit
+  from your phone's address, as if you had tapped them. They get nothing else from the chat. Phone tools are
+  off while it answers from web pages, so a page can't make Shuttle do anything.
 - **When a search fails:** the model answers from what it knows, with a note that it couldn't
   be checked online.
 - **Limits:** DuckDuckGo sometimes answers with a "prove you're not a robot" page instead of
@@ -269,7 +273,7 @@ Settings (the gear in the chat's search bar) lets you grant things ahead of time
 | Phone | Placing a call you confirmed |
 | SMS | Sending a text you confirmed |
 | Nearby devices | Showing the "turn on Bluetooth?" prompt (Android 12+) |
-| Internet (GrapheneOS: the Network permission in App info) | Downloading the model once, checking `models/manifest.json` for model updates, web searches (only the search words are sent) and the weather (only coordinates; a named place is looked up on the phone) |
+| Internet (GrapheneOS: the Network permission in App info) | Downloading the model once, checking `models/manifest.json` for model updates, web searches (only the search words are sent) and opening the top results to read them, and the weather (only coordinates; a named place is looked up on the phone) |
 | Wi-Fi and network state (granted at install) | Answering "is Wi-Fi on?" and "is mobile data on?" |
 | Microphone | Voice input; speech recognisers only accept apps that hold it. The recogniser does the recording |
 | Do Not Disturb access (special) | Do Not Disturb and silent mode |
@@ -352,8 +356,7 @@ user would have to uninstall and install again.
 
 ## Roadmap
 
-1. **Reading pages:** opening the top search results for fuller answers.
-2. **More tools:** notification reading and replies, calendar, screen text.
+1. **Screen text:** answering questions about what's on the screen.
 
 ## License
 
