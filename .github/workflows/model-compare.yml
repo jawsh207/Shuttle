@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [today, remind, remind-wide]
+        variant: [today]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

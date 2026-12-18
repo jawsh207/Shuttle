@@ -236,7 +236,11 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   away; requests that sound like phone commands (`engine/ThinkHints.kt`: a setting, app,
   contact, alarm and so on, or a short reply right after a command that points back to it,
   like "turn it back" or "yes please") let the model think
-  briefly first, because Granite 4.2 picks the right tool much more often when it does. The
+  briefly first, because Granite 4.2 picks the right tool much more often when it does. So do
+  short statements ("I'm stepping into a job interview"), which often want something done. These
+  requests also reach the model with a one-line reminder to act rather than explain, which
+  nearly doubled how often it did the right thing in the model comparison; the reminder isn't
+  shown or kept in the chat. Messages about someone's health never get it. The
   thinking isn't shown, a call it only mentions while thinking doesn't count, and the
   tool grammar waits for a call after the thinking ends and
   reads tool calls out of the reply, hiding any stray thinking markers. `llm/ModelPrompts.kt`
@@ -444,7 +448,7 @@ timers are created in your own clock app, which rings them.
 | `engine/ChatDigest.kt` | The short record of a long chat's turns the model no longer sees |
 | `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
-| `engine/ThinkHints.kt` | Which requests the model thinks about before replying |
+| `engine/ThinkHints.kt` | Which requests the model thinks about before replying, and which come with a reminder to act |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
 | `eval/talk-or-act.tsv`, `eval/answers.txt`, `.github/workflows/model-compare.yml` | The model comparison: other ways of instructing the model, tried on the same requests without changing the app, with their written answers to compare |
 | `eval/cases.tsv`, `eval/fresh.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |

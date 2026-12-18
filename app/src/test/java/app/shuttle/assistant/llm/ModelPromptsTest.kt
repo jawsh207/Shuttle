@@ -51,4 +51,11 @@ class ModelPromptsTest {
         )
         assertTrue(full.startsWith(ModelPrompts.prefix() + "<|im_start|>system\nToday is Tuesday, November 24, 2026.<|im_end|>\n<|im_start|>user\nhi"))
     }
+
+    @Test
+    fun theReminderFollowsTheRequest() {
+        assertEquals("what's the tallest mountain", ModelPrompts.asked("what's the tallest mountain", remind = false))
+        val asked = ModelPrompts.asked("I'm stepping into a job interview", remind = true)
+        assertTrue(asked.startsWith("I'm stepping into a job interview\n\n("))
+    }
 }

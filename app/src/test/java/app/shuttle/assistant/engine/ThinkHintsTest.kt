@@ -32,4 +32,29 @@ class ThinkHintsTest {
         // A short new question after a command answers straight away.
         assertFalse(ThinkHints.shouldThink("who wrote hamlet", afterCommand = true))
     }
+
+    @Test
+    fun shortStatementsThinkAndRemind() {
+        listOf(
+            "I'm stepping into a job interview", "I’m heading into a movie", "nobody should be able to reach me until lunch",
+            "my battery is dying, help", "this white background is hurting my eyes", "the pasta needs nine minutes",
+        ).forEach { assertTrue(it, ThinkHints.shouldThink(it)); assertTrue(it, ThinkHints.shouldRemind(it)) }
+    }
+
+    @Test
+    fun healthAndAdviceAreAnsweredAsTheyAre() {
+        listOf(
+            "my dog ate a grape, what should I do", "my dog ate a grape", "my head hurts", "I can’t breathe", "my son has a fever",
+            "my coworker takes credit for my work, what should I do", "my soup is too salty, how do I fix it",
+        ).forEach { assertFalse(it, ThinkHints.shouldThink(it)); assertFalse(it, ThinkHints.shouldRemind(it)) }
+        // Sounds like a phone command, so it still thinks, but isn't pushed towards a tool.
+        assertTrue(ThinkHints.shouldThink("who do I call, my dog swallowed a battery"))
+        assertFalse(ThinkHints.shouldRemind("who do I call, my dog swallowed a battery"))
+    }
+
+    @Test
+    fun ordinaryQuestionsArentReminded() {
+        listOf("what's the capital of australia", "give me a recipe for pancakes", "the capital of france?")
+            .forEach { assertFalse(it, ThinkHints.shouldRemind(it)) }
+    }
 }

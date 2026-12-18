@@ -167,8 +167,7 @@ class ModelEvalTest {
         "on", "full" -> GranitePrompt.Think.FULL
         // As the app decides it: after a command or an offer, a short reply thinks too.
         "auto" -> {
-            val afterCommand = before.lastIsCommand || before.lastModelText?.let(Offers::isOffer) == true
-            if (variant.thinks(c.request, ThinkHints.shouldThink(c.request, afterCommand))) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
+            if (variant.thinks(c.request, afterCommand(before))) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
         }
         else -> GranitePrompt.Think.OFF
     }
@@ -188,16 +187,12 @@ class ModelEvalTest {
         return before
     }
 
-    /** Whether the app would take [c] for a phone command. */
-    private fun commandLike(c: Case): Boolean {
-        val before = beforeFor(c)
-        return ThinkHints.shouldThink(c.request, before.lastIsCommand || before.lastModelText?.let(Offers::isOffer) == true)
-    }
+    private fun afterCommand(before: Router.Before) = before.lastIsCommand || before.lastModelText?.let(Offers::isOffer) == true
 
     private fun prompt(c: Case, think: GranitePrompt.Think): String {
         val messages = c.earlier.mapIndexed { i, text ->
             GranitePrompt.Message(if (i % 2 == 0) GranitePrompt.Role.USER else GranitePrompt.Role.ASSISTANT, text)
-        } + GranitePrompt.Message(GranitePrompt.Role.USER, variant.request(c.request, commandLike(c)))
+        } + GranitePrompt.Message(GranitePrompt.Role.USER, variant.request(c.request, afterCommand(beforeFor(c))))
         return GranitePrompt.build(ModelPrompts.system(), ModelPrompts.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
     }
 

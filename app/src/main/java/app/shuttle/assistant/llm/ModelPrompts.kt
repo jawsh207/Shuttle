@@ -111,6 +111,18 @@ object ModelPrompts {
      */
     val COMMAND_THINKING = GranitePrompt.Think.LOW
 
+    private const val REMINDER = "(If one of your functions can do this, look it up or help with this situation, call it now instead of " +
+        "explaining or offering. If not, just answer.)"
+
+    /**
+     * The newest request as the model sees it. One that may want something done
+     * (`ThinkHints.shouldRemind`) ends with a reminder to act: the instructions are thousands
+     * of words back by then, and in the model comparison this nearly doubled how often it did
+     * the right thing on the phone, without acting on a single ordinary question. It isn't
+     * kept in the chat: later prompts show the request as the user wrote it.
+     */
+    fun asked(request: String, remind: Boolean): String = if (remind) "$request\n\n$REMINDER" else request
+
     /** Extra tokens allowed for thinking, on top of the answer's own. */
     const val THINKING_BUDGET = 768
 

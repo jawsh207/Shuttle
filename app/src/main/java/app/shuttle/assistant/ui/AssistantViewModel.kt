@@ -525,10 +525,14 @@ class AssistantViewModel : ViewModel() {
         val given = listOf(placeholderId).firstOrNull { it.id == placeholderId }?.let(::isGiven) ?: GivenText.isGiven(asked)
         // Phone commands the quick rules missed get a moment of thought first: the model picks
         // the right tool far more often that way. Answers to search results don't need it.
-        val think = round == 0 && !given && ThinkHints.shouldThink(asked, afterCommand = lastWasCommand(placeholderId))
+        val afterCommand = lastWasCommand(placeholderId)
+        val think = round == 0 && !given && ThinkHints.shouldThink(asked, afterCommand)
+        val remind = think && ThinkHints.shouldRemind(asked, afterCommand)
+        // Only in this prompt: the search step and later turns use the request as it was written.
+        val sent = messages.dropLast(1) + messages.last().let { it.copy(content = ModelPrompts.asked(it.content, remind)) }
         val mode = if (think) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
         val prompt = GranitePrompt.build(
-            ModelPrompts.system(), ModelPrompts.tools, messages,
+            ModelPrompts.system(), ModelPrompts.tools, sent,
             note = ModelPrompts.note(memory = Memory.forModel(MemoryStore.facts(context))), think = mode,
         )
         // Before searching, an answer stays hidden until its first sentence is written: one that
