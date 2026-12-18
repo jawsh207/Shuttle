@@ -221,7 +221,7 @@ class AssistantViewModel : ViewModel() {
         historyFrom = 0
         earlier.clear()
         chat.lines.forEach {
-            exchanges += Exchange(nextId++, it.asked, resultOf(it), settled = true, fromModel = it.kind == ChatStore.Kind.MODEL)
+            exchanges += Exchange(nextId++, it.asked, resultOf(it), settled = true, fromModel = it.kind == ChatStore.Kind.MODEL, timing = it.timing)
         }
         chatId = chat.id
         created = chat.created
@@ -252,8 +252,10 @@ class AssistantViewModel : ViewModel() {
         val s = store ?: return
         if (!shouldSave() || list.isEmpty()) return
         if (onlyWithAnswers && list.none { it.fromModel || it.thinking }) return
+        // Only the test build shows timings, so only it keeps them.
+        val timings = appContext?.packageName?.endsWith(".debug") == true
         val lines = list.filter { !it.thinking }.map {
-            ChatStore.Line(it.asked, if (it.fromModel) ChatStore.Kind.MODEL else kindOf(it.result), it.result.text)
+            ChatStore.Line(it.asked, if (it.fromModel) ChatStore.Kind.MODEL else kindOf(it.result), it.result.text, it.timing.takeIf { timings })
         }
         if (lines.isEmpty()) return
         runCatching { s.save(ChatStore.Chat(id, ChatStore.titleFor(lines), created, System.currentTimeMillis(), lines)) }

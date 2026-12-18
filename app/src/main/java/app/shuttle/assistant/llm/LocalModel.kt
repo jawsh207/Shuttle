@@ -29,6 +29,9 @@ object LocalModel {
     private const val SPEED_READ = 512
     private const val SPEED_WRITE = 16
 
+    /** Tokens loaded first for its long-chat lines: about what Shuttle's instructions take. */
+    private const val SPEED_LOADED = 3600
+
     /** Reads at least this long (in tokens) show their progress. */
     private const val LONG_READ = 300
 
@@ -251,7 +254,8 @@ object LocalModel {
      * The debug build's speed test: how fast this phone reads and writes with different numbers
      * of threads, and which processor instructions are in use. [onUpdate] gets the growing
      * report on the main thread, and true when it's finished. Four threads
-     * run again at the end, to show how much the heat slowed the phone down meanwhile.
+     * run again, to show how much the heat slowed the phone down meanwhile, and then come the
+     * speeds with as much already loaded as in a real chat, which are what a reply gets.
      */
     fun speedTest(file: File, onUpdate: (String, Boolean) -> Unit) {
         main.removeCallbacks(unload)
@@ -274,21 +278,30 @@ object LocalModel {
                 )
                 show()
                 // A first short run wakes the fast cores up, so the first result isn't unfairly slow.
-                LlamaEngine.nativeSpeed(handle, 4, 128, 8)
-                fun run(threads: Int, name: String = ""): Boolean {
+                LlamaEngine.nativeSpeed(handle, 4, 0, 128, 8)
+                fun run(threads: Int, name: String = "", loaded: Int = 0, reads: Int = SPEED_READ): Boolean {
                     if (cancelled) return false
-                    val (read, write) = LlamaEngine.nativeSpeed(handle, threads, SPEED_READ, SPEED_WRITE).toList()
+                    val (read, write, load) = LlamaEngine.nativeSpeed(handle, threads, loaded, reads, SPEED_WRITE).toList()
                     if (read <= 0 || write <= 0) return false
+                    if (load > 0 && loaded > 0) {
+                        report.append(String.format(java.util.Locale.US, " took %.0f s (%.0f/s)", load / 1000.0, loaded * 1000.0 / load))
+                    }
                     report.append(
                         String.format(
                             java.util.Locale.US, "\n%d threads%s: reads %.0f/s, writes %.1f/s",
-                            threads, name, SPEED_READ * 1000.0 / read, SPEED_WRITE * 1000.0 / write,
+                            threads, name, reads * 1000.0 / read, SPEED_WRITE * 1000.0 / write,
                         ),
                     )
                     show()
                     return true
                 }
-                if (listOf(2, 3, 4, 5, 6, 8).filter { it <= count }.all { run(it) }) run(4, " again")
+                val ok = listOf(2, 3, 4, 5, 6, 8).filter { it <= count }.all { run(it) } && run(4, " again")
+                // As in a real chat: every word looks back over the instructions too.
+                if (ok && !cancelled) {
+                    report.append("\n\nWith a long chat: loading $SPEED_LOADED tokens")
+                    show()
+                    listOf(Cores.reading(speeds), 4, 2).distinct().all { run(it, loaded = SPEED_LOADED, reads = 32) }
+                }
             } catch (e: Throwable) {
                 report.append("\nThe test stopped: ${e.message ?: e.javaClass.simpleName}")
             } finally {

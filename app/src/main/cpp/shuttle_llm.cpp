@@ -44,6 +44,7 @@ struct Engine {
     ggml_threadpool * write_pool = nullptr;  // the threads that write replies, a word at a time
     std::vector<llama_token> cached;  // tokens currently held in the KV cache, in order
     int n_batch = 512;
+    int speed_loaded = 0;  // tokens the speed test has loaded before its runs
     std::atomic<bool> abort{false};   // set by nativeCancel from the UI thread
     // The last reply's timing, for the debug build's readout: tokens read and the time taken,
     // tokens written and the time taken.
@@ -265,8 +266,10 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeGenerate(
         // through the same list item or sentence; min_p drops the unlikely tail that makes
         // answers wander.
         llama_sampler_chain_add(smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(e->vocab), 64, 1.05f, 0.0f, 0.0f));
-        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.95f, 1));
+        // min_p goes first: it drops nearly all of the ~100,000 tokens in one pass, where
+        // top_p has to work out every one's share and sort them, for each word.
         llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.95f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
         // This value means "a new random seed each time", so asking again can answer differently.
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
@@ -401,37 +404,56 @@ Java_app_shuttle_assistant_llm_LlamaEngine_nativeFree(JNIEnv *, jobject, jlong h
 }
 
 // For the debug build's speed test: reads n_read tokens and writes n_write with n_threads
-// threads, and returns the milliseconds each took (-1, -1 if it was stopped or failed). The
+// threads, and returns the milliseconds each took (-1, -1 if it was stopped or failed), then
+// the time it took to load n_loaded tokens before them (0 when the last run had). Every step
+// looks back over all that's loaded, as a real reply does over Shuttle's instructions. The
 // tokens are arbitrary, since only the speed matters, and what the model had read is dropped.
 // Unload the model afterwards: it keeps these threads.
 JNIEXPORT jlongArray JNICALL
-Java_app_shuttle_assistant_llm_LlamaEngine_nativeSpeed(JNIEnv * env, jobject, jlong handle, jint n_threads, jint n_read, jint n_write) {
+Java_app_shuttle_assistant_llm_LlamaEngine_nativeSpeed(JNIEnv * env, jobject, jlong handle, jint n_threads, jint n_loaded, jint n_read, jint n_write) {
     auto * e = reinterpret_cast<Engine *>(handle);
-    jlong out[2] = { -1, -1 };
-    if (e && n_read > 0 && n_write > 0 && n_read + n_write < static_cast<int>(llama_n_ctx(e->ctx))) {
+    jlong out[3] = { -1, -1, 0 };
+    if (e && n_loaded >= 0 && n_read > 0 && n_write > 0 && n_loaded + n_read + n_write < static_cast<int>(llama_n_ctx(e->ctx))) {
         e->abort = false;
         e->cached.clear();
-        llama_memory_clear(llama_get_memory(e->ctx), true);
         llama_set_n_threads(e->ctx, n_threads, n_threads);
         use_pools(*e, n_threads, n_threads);
-        std::vector<llama_token> tokens(static_cast<size_t>(n_read));
-        for (int i = 0; i < n_read; ++i) tokens[static_cast<size_t>(i)] = 1000 + (i * 37) % 5000;
+        std::vector<llama_token> tokens(static_cast<size_t>(n_loaded));
+        auto more = [&](int n) {
+            for (int i = 0; i < n; ++i) tokens.push_back(static_cast<llama_token>(1000 + (tokens.size() * 37) % 5000));
+        };
+        for (size_t i = 0; i < tokens.size(); ++i) tokens[i] = static_cast<llama_token>(1000 + (i * 37) % 5000);
+        bool ok = true;
+        if (e->speed_loaded != n_loaded || n_loaded == 0) {
+            llama_memory_clear(llama_get_memory(e->ctx), true);
+            const long load_start = now_ms();
+            ok = n_loaded == 0 || feed(*e, tokens, 0);
+            out[2] = now_ms() - load_start;
+        }
+        e->speed_loaded = ok ? n_loaded : 0;
+        more(n_read);
         const long read_start = now_ms();
-        bool ok = feed(*e, tokens, 0);
+        ok = ok && feed(*e, tokens, static_cast<size_t>(n_loaded));
         const long read_ms = now_ms() - read_start;
         const long write_start = now_ms();
         for (int i = 0; ok && i < n_write; ++i) {
-            tokens.push_back(1000 + i);
+            more(1);
             ok = feed(*e, tokens, tokens.size() - 1);
         }
         if (ok) {
             out[0] = read_ms;
             out[1] = now_ms() - write_start;
         }
-        llama_memory_clear(llama_get_memory(e->ctx), true);
+        // Back to what was loaded, so the next run needn't load it again.
+        if (ok) {
+            llama_memory_seq_rm(llama_get_memory(e->ctx), 0, n_loaded, -1);
+        } else {
+            llama_memory_clear(llama_get_memory(e->ctx), true);
+            e->speed_loaded = 0;
+        }
     }
-    jlongArray result = env->NewLongArray(2);
-    env->SetLongArrayRegion(result, 0, 2, out);
+    jlongArray result = env->NewLongArray(3);
+    env->SetLongArrayRegion(result, 0, 3, out);
     return result;
 }
 

@@ -194,10 +194,11 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   `llm/Cores.kt` reads prompts with as many threads as there are fast cores (up to six) and writes with
   up to four. The threads are kept between words (`shuttle_llm.cpp`): starting new ones for each word,
   llama.cpp's default, made writing on a Pixel 8 many times slower. Settings › Model › Speed
-  test in Shuttle Debug times different numbers of threads and names the processor
-  instructions in use.
+  test in Shuttle Debug times different numbers of threads, then again with 3,600 tokens
+  already loaded, as in a real chat (every word looks back over all of them), and names the
+  processor instructions in use.
 - **Timing.** The test build (Shuttle Debug) shows under each model answer how many tokens it
-  read and wrote and how long each took, so slow answers can be measured on a real phone.
+  read and wrote and how long each took, so slow answers can be measured on a real phone; the line is saved with the chat.
   After an update changes the model's instructions, the first answer waits while they're read
   afresh; it says "Getting ready after an update (only this once)…" instead of "Thinking…".
   Any long read (over 300 tokens: a long chat, a page, or the instructions again) shows its

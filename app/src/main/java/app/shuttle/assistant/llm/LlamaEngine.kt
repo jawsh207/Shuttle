@@ -49,10 +49,11 @@ object LlamaEngine {
     external fun nativeFree(handle: Long)
 
     /**
-     * Milliseconds to read [read] tokens and to write [write], with [threads]; -1s if stopped.
+     * Milliseconds to read [read] tokens and to write [write], with [threads] (-1s if stopped),
+     * after [loaded] tokens already there, and the time it took to load those (0 if they were).
      * Clears what was read, and leaves the threads so: free the model after.
      */
-    external fun nativeSpeed(handle: Long, threads: Int, read: Int, write: Int): LongArray
+    external fun nativeSpeed(handle: Long, threads: Int, loaded: Int, read: Int, write: Int): LongArray
 
     /** The processor instructions used for the model's weights ("I8MM"), known once a model has loaded. */
     external fun nativeInstructions(): String

@@ -20,7 +20,8 @@ class ChatStore(private val dir: File) {
     /** MODEL is an answer the model wrote, so a reopened chat still treats "continue" as a follow-up. */
     enum class Kind { DONE, FAILED, CONFIRM, ACCESS, MODEL }
 
-    data class Line(val asked: String, val kind: Kind, val text: String)
+    /** [timing]: how long the model took, kept by the test build only. */
+    data class Line(val asked: String, val kind: Kind, val text: String, val timing: String? = null)
 
     data class Chat(
         val id: String,
@@ -91,7 +92,9 @@ class ChatStore(private val dir: File) {
             append(chat.created).append('\n')
             append(chat.updated).append('\n')
             for (line in chat.lines) {
-                append(line.kind.name).append('\t').append(escape(line.asked)).append('\t').append(escape(line.text)).append('\n')
+                append(line.kind.name).append('\t').append(escape(line.asked)).append('\t').append(escape(line.text))
+                line.timing?.let { append('\t').append(escape(it)) }
+                append('\n')
             }
         }
 
@@ -100,8 +103,8 @@ class ChatStore(private val dir: File) {
             if (rows.size < 5 || rows[0] != MAGIC) return null
             val lines = rows.drop(5).filter { it.isNotEmpty() }.map { row ->
                 val parts = row.split('\t')
-                require(parts.size == 3)
-                Line(unescape(parts[1]), Kind.valueOf(parts[0]), unescape(parts[2]))
+                require(parts.size == 3 || parts.size == 4)
+                Line(unescape(parts[1]), Kind.valueOf(parts[0]), unescape(parts[2]), parts.getOrNull(3)?.let(::unescape))
             }
             return Chat(unescape(rows[1]), unescape(rows[2]), rows[3].toLong(), rows[4].toLong(), lines)
         }

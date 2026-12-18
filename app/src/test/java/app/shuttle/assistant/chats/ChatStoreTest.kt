@@ -42,6 +42,13 @@ class ChatStoreTest {
         }
     }
 
+    @Test fun timingsAreKeptWhenThereAreAny() {
+        val timed = chat.copy(lines = chat.lines + Line("pancakes", Kind.MODEL, "Mix\nand fry.", "Read 10 tokens in 0.7 s"))
+        assertEquals(timed, ChatStore.decode(ChatStore.encode(timed)))
+        // Chats saved before timings were kept still open.
+        assertEquals(null, ChatStore.decode(ChatStore.encode(chat))!!.lines.last().timing)
+    }
+
     @Test fun titlesAndSearch() {
         assertEquals("New chat", ChatStore.titleFor(emptyList()))
         assertEquals("flashlight on", ChatStore.titleFor(listOf(Line(" flashlight on ", Kind.DONE, "Flashlight on."))))
