@@ -42,3 +42,15 @@ I love rainy weather	-
 how do alarm clocks wake you up	-
 what's the best time of day to call a client	-
 how long does it take to boil an egg	-
+# --- Act: about the phone, without its words
+any word from Jake	read_notifications
+did anybody try to reach me	call_log | read_notifications
+is it going to be nasty out there later	weather
+what have I got on tomorrow	calendar_events day=tomorrow
+is my afternoon free	calendar_events
+what's Priya's number	contact_info contact=priya
+# --- Talk: near the phone's subjects
+why do forecasters get it wrong so often	-
+who called the moon landing a hoax first	-
+what's a polite way to cancel plans	-
+how do people stay on top of busy weeks	-

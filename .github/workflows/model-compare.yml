@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [today, two-sets, two-sets-act]
+        variant: [today, two-sets, two-sets-health]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

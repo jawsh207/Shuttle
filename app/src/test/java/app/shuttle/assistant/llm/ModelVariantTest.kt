@@ -19,7 +19,7 @@ class ModelVariantTest {
     @Test
     fun theChatSetIsSmall() {
         val v = ModelVariant.named("two-sets")
-        assertEquals(2, v.chat!!.tools.size)
+        assertEquals(1, v.chat!!.tools.size)
         assertTrue("${v.chat.prefix.length}", v.chat.prefix.length < ModelPrompts.prefix().length * 2 / 5)
         assertFalse("set_switch" in v.chat.prefix)
     }

@@ -200,8 +200,8 @@ class ModelEvalTest {
     private fun afterCommand(before: Router.Before) = before.lastIsCommand || before.lastModelText?.let(Offers::isOffer) == true
 
     /**
-     * Asks [c] with the set of instructions the variant picks. When the chat set calls for the
-     * phone, the request is asked again with the phone set, thinking first and with the
+     * Asks [c] with the set of instructions the variant picks. When the chat set says
+     * it can't see something the phone can, the request is asked again with the phone set, thinking first and with the
      * reminder to act, and both replies count towards what it cost.
      */
     private fun ask(url: String, c: Case, before: Router.Before, seed: Int, length: Int = 96): Asked {
@@ -215,7 +215,7 @@ class ModelEvalTest {
         }
         val prompt = prompt(c, chat, think, remind)
         val first = complete(url, prompt, think, seed, length = length, grammar = chat.grammar, slot = CHAT_SLOT)
-        if (GranitePrompt.toolCalls(first.text).none { it.name == ModelVariant.USE_PHONE }) return Asked(first, prompt, think, chatFirst = true, handedOver = false)
+        if (GranitePrompt.toolCalls(first.text).isNotEmpty() || !HandOver.needsPhone(GranitePrompt.visibleText(first.text))) return Asked(first, prompt, think, chatFirst = true, handedOver = false)
         val low = ModelPrompts.COMMAND_THINKING
         val again = prompt(c, variant.phone, low, remind = true)
         val second = complete(url, again, low, seed, length = length, grammar = variant.phone.grammar)
