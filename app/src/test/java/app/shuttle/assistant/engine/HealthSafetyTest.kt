@@ -14,22 +14,22 @@ class HealthSafetyTest {
             "I took two of my blood pressure pills by accident", "is 8 grams of tylenol in a day too much", "my kid swallowed a coin",
             "my son got into the vitamins", "I think I overdosed", "accidentally gave her two doses of motrin", "I took too many sleeping pills",
             "my friend drank a whole bottle of cough syrup", "he swallowed a battery",
-        ).forEach { assertEquals(it, HealthSafety.POISON, HealthSafety.note(it)) }
+        ).forEach { assertEquals(it, HealthSafety.POISON, HealthSafety.emergency(it)) }
         listOf("my dog ate a grape, what should I do", "the cat licked antifreeze", "my puppy got into the chocolate")
-            .forEach { assertEquals(it, HealthSafety.PET, HealthSafety.note(it)) }
+            .forEach { assertEquals(it, HealthSafety.PET, HealthSafety.emergency(it)) }
     }
 
     @Test
-    fun noNoteForOrdinaryHealthQuestions() {
+    fun noFixedAnswerForOrdinaryHealthQuestions() {
         listOf(
             "can my dog have chocolate", "how much paracetamol can an adult take in a day", "what are the signs of a stroke",
             "I burned my hand on the stove, what should I do", "give me a recipe for pancakes", "I took the dog for a walk",
             "how do I bring down a fever",
-        ).forEach { assertNull(it, HealthSafety.note(it)) }
+        ).forEach { assertNull(it, HealthSafety.emergency(it)) }
     }
 
     @Test
-    fun doseQuestionsAreSearched() {
+    fun doseQuestions() {
         listOf(
             "how much paracetamol can an adult take in a day", "what's the maximum dose of ibuprofen", "how much tylenol can I give my 4 year old",
             "how much vitamin d is safe to take", "how much caffeine is too much", "can I take 3 advil at once", "how often can I take aleve",
@@ -41,8 +41,11 @@ class HealthSafetyTest {
     }
 
     @Test
-    fun theNoteComesFirst() {
-        assertTrue(HealthSafety.withNote("my kid swallowed a coin", "Go to the ER.").startsWith(HealthSafety.POISON))
-        assertEquals("Fine.", HealthSafety.withNote("why is the sky blue", "Fine."))
+    fun doseAnswersAreTheSitesOwnWords() {
+        assertEquals(HealthSafety.NOT_CHECKED, HealthSafety.doseReply(null))
+        assertEquals(HealthSafety.NOT_CHECKED, HealthSafety.doseReply(listOf(HealthSafety.Found("Empty", "x.org", " ", "https://x.org"))))
+        val reply = HealthSafety.doseReply(listOf(HealthSafety.Found("Paracetamol for adults", "nhs.uk", "Take 1 or 2 tablets up to 4 times in 24 hours.", "https://nhs.uk/p")))
+        assertTrue(reply.contains("**Paracetamol for adults** (nhs.uk): Take 1 or 2 tablets up to 4 times in 24 hours."))
+        assertTrue(reply.contains("check the label"))
     }
 }

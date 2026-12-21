@@ -119,6 +119,13 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
 - **Knowledge date:** the model doesn't know exactly when its training data ends, so it's told
   never to name a cutoff year.
 
+**Health answers the model never writes.** A 3B model gets doses wrong too often to be trusted
+with them. When someone took too much of a medicine or swallowed something, Shuttle answers
+with fixed text: Poison Control's number (1-800-222-1222 in the US) or the ASPCA pet poison line,
+when to call 911, and what not to do while waiting. A question about how much of a medicine,
+supplement or caffeine is safe gets the top search results' own words with their links, and if
+the search fails, advice to check the label or ask a pharmacist, never a number from the model.
+
 ## Web search
 
 For anything current ("who's the current president of France?", "latest GrapheneOS release")

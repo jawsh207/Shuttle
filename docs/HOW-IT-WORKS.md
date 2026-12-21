@@ -231,6 +231,13 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   and offers App info. The finished file's SHA-256 has to match the one in
   `models/manifest.json` or it's deleted. The app checks that manifest on GitHub for a newer
   model and offers it in Settings; a copy of the current choice is built in (`llm/ModelSpec.kt`).
+- Before anything else reaches the model, `engine/HealthSafety.kt` catches two kinds of health
+  message, with or without a model downloaded. Someone who took too much of a medicine or
+  swallowed something gets fixed text: Poison Control's number (or the pet poison line), when to
+  call 911, and what not to do. A question about how much of a medicine is safe, and a follow-up
+  like "and for a child?", gets the top search results' own words with their links, or advice to
+  check the label or ask a pharmacist when the search fails. Asked the same questions five times,
+  the model gave dangerous doses and told someone who had taken an extra pill to take another.
 - **Talking to it.** `llm/GranitePrompt.kt` writes the conversation in Granite's own format
   (from its published chat template). Thinking is off for questions, so answers start straight
   away; requests that sound like phone commands (`engine/ThinkHints.kt`: a setting, app,
@@ -240,11 +247,7 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   short statements ("I'm stepping into a job interview"), which often want something done. These
   requests also reach the model with a one-line reminder to act rather than explain, which
   nearly doubled how often it did the right thing in the model comparison; the reminder isn't
-  shown or kept in the chat. Messages about someone's health never get it. Someone who took too
-  much of a medicine or swallowed something gets Poison Control's number (or the pet poison
-  line) at the top of the answer, written by Shuttle rather than the model, and a question about
-  how much of a medicine is safe is always searched first and answered from the pages found:
-  asked the same questions repeatedly, the model sometimes gave dangerous doses. The
+  shown or kept in the chat. Messages about someone's health never get it. The
   thinking isn't shown, a call it only mentions while thinking doesn't count, and the
   tool grammar waits for a call after the thinking ends and
   reads tool calls out of the reply, hiding any stray thinking markers. `llm/ModelPrompts.kt`
@@ -452,6 +455,7 @@ timers are created in your own clock app, which rings them.
 | `engine/ChatDigest.kt` | The short record of a long chat's turns the model no longer sees |
 | `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
+| `engine/HealthSafety.kt` | Fixed answers for someone who took or swallowed too much, and dose answers made of search results, so the model never writes either |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying, and which come with a reminder to act |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
 | `eval/talk-or-act.tsv`, `eval/answers.txt`, `eval/health.txt`, `.github/workflows/model-compare.yml` | The model comparison: other ways of instructing the model, tried on the same requests without changing the app, with their written answers to compare |

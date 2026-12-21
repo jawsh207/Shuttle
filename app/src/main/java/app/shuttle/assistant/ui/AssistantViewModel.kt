@@ -319,6 +319,7 @@ class AssistantViewModel : ViewModel() {
             lastIsCommand = last?.call != null,
             lastModelText = last?.takeIf { it.fromModel }?.result?.text,
             modelReady = model != null,
+            lastAsked = last?.asked?.takeIf { it.isNotBlank() && !isGiven(last) },
         )
         // Who handles it is decided in Router, the same way the model test scores it.
         when (val route = Router.route(asked, before, ZonedDateTime.now(), DateFormat.is24HourFormat(context))) {
@@ -343,6 +344,12 @@ class AssistantViewModel : ViewModel() {
                 persist()
                 after(false)
             }
+            is Router.Route.Safety -> {
+                exchanges += Exchange(nextId++, asked, ToolResult.Done(route.text))
+                persist()
+                after(false)
+            }
+            is Router.Route.Dose -> doseOnly(asked, route.query, after)
             is Router.Route.Chat -> {
                 exchanges += Exchange(nextId++, asked, ToolResult.Done(route.reply.text, closePanel = route.reply.close))
                 persist()
@@ -544,9 +551,6 @@ class AssistantViewModel : ViewModel() {
         var showing = !mayDefer
         val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw)) }
         val thinks = mode != GranitePrompt.Think.OFF
-        // Someone took too much or swallowed something: Poison Control's number comes first,
-        // written by Shuttle, whatever the model then says.
-        val safe = { text: String -> if (given) text else HealthSafety.withNote(asked, text) }
         LocalModel.generate(
             model.file, prompt,
             maxTokens = if (thinks) 1024 + ModelPrompts.THINKING_BUDGET else 1024,
@@ -557,7 +561,7 @@ class AssistantViewModel : ViewModel() {
                 is LocalModel.Event.Text -> {
                     val visible = GranitePrompt.visibleText(event.raw)
                     if (!showing && SearchHints.showable(visible) && !SearchHints.isDeferralStart(visible)) showing = true
-                    if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(safe(visible), sources = sources)) }
+                    if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(visible, sources = sources)) }
                 }
                 is LocalModel.Event.Failed -> {
                     replace(placeholderId) { it.copy(result = ToolResult.Failed(event.message), thinking = false) }
@@ -600,7 +604,7 @@ class AssistantViewModel : ViewModel() {
                         val note = unchecked?.takeIf { !stopped }?.let { "\n\n*$it*" }.orEmpty()
                         replace(placeholderId) {
                             it.copy(
-                                result = ToolResult.Done(safe(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }) + note, sources = sources),
+                                result = ToolResult.Done(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." } + note, sources = sources),
                                 thinking = false,
                                 fromModel = text.isNotBlank(),
                                 timing = event.timing,
@@ -718,6 +722,31 @@ class AssistantViewModel : ViewModel() {
                     )
                 }
             }
+            replace(placeholder.id) { it.copy(result = result, thinking = false) }
+            persist()
+            after(false)
+        }
+    }
+
+    /** A dose question: the top results' own words, never the model's ([HealthSafety]). */
+    private fun doseOnly(asked: String, query: String, after: (Boolean) -> Unit) {
+        if (thinking) {
+            exchanges += Exchange(nextId++, asked, ToolResult.Failed("I'm still finishing an answer in another chat. Ask again in a moment."))
+            persist()
+            return after(false)
+        }
+        ensureChatId()
+        val placeholder = Exchange(nextId++, asked, ToolResult.Done(""), thinking = true, status = "Searching the web…")
+        exchanges += placeholder
+        thinking = true
+        stopped = false
+        searchWeb(query) { results, _ ->
+            thinking = false
+            val found = results.orEmpty().map { HealthSafety.Found(it.title, it.site, it.snippet.ifBlank { it.page }, it.url) }
+            val result = if (stopped) ToolResult.Done(STOPPED) else ToolResult.Done(
+                HealthSafety.doseReply(found),
+                sources = found.filter { it.text.isNotBlank() }.take(3).map { Source(it.title, it.url) },
+            )
             replace(placeholder.id) { it.copy(result = result, thinking = false) }
             persist()
             after(false)

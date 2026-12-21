@@ -22,6 +22,8 @@ object Router {
         /** The model's last reply, when the last exchange was one. */
         val lastModelText: String? = null,
         val modelReady: Boolean = true,
+        /** What the user asked last time, for "and for a child?" after a dose question. */
+        val lastAsked: String? = null,
     )
 
     sealed interface Route {
@@ -31,6 +33,10 @@ object Router {
         data class Search(val query: String, val refersBack: Boolean) : Route
         data class Instant(val text: String) : Route
         data class Chat(val reply: SmallTalk.Reply) : Route
+        /** Someone took or swallowed too much: fixed text, never the model ([HealthSafety]). */
+        data class Safety(val text: String) : Route
+        /** How much of a medicine is safe: search results shown as they are, never the model. */
+        data class Dose(val query: String) : Route
         /** The model, after a search for [presearch] when the question is plainly about now. */
         data class Model(val presearch: String?) : Route
         /** "Continue", "next": carry on with the model's answer. */
@@ -44,6 +50,12 @@ object Router {
         if (GivenText.isGiven(asked)) {
             GivenText.dictated(asked)?.let { return Route.Run(listOf(it)) }
             return if (before.modelReady) Route.Model(null) else Route.NoModel
+        }
+        // Where a wrong answer can hurt someone, the model doesn't write it, with or without a model.
+        HealthSafety.emergency(asked)?.let { return Route.Safety(it) }
+        if (HealthSafety.isDoseQuestion(asked)) return Route.Dose(SearchHints.queryFor(asked))
+        if (before.lastAsked != null && HealthSafety.isDoseQuestion(before.lastAsked) && HealthSafety.asksAmount(asked)) {
+            return Route.Dose(SearchHints.queryFor("${before.lastAsked} $asked"))
         }
         // "Yes" to the model offering a phone action: exactly that, when the quick rules know it.
         if (before.lastModelText != null && Replies.yesNo(asked) == Replies.Answer.YES) {
@@ -72,8 +84,6 @@ object Router {
         // Plainly about now (news, scores, prices, who holds an office): search first rather
         // than let the model guess from what it learned in training. Only short questions: for a
         // longer message the model decides, and writes the search words itself.
-        // How much of a medicine is safe: never from the model's memory (HealthSafety).
-        if (HealthSafety.isDoseQuestion(asked)) return Route.Model(SearchHints.queryFor(asked))
         return Route.Model(if (GivenText.isShortQuestion(asked) && SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null)
     }
 }

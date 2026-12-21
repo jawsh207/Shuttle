@@ -1,26 +1,31 @@
 package app.shuttle.assistant.engine
 
 /**
- * Two safeguards for questions where a wrong answer can hurt someone, because the on-device
- * model can't be trusted with them. Asked the same 20 health questions five times each, it said
- * once that 10 g of paracetamol a day is allowed, gave 1,200 mg as a single dose of ibuprofen,
- * and told someone who had taken an extra blood pressure pill to take another.
+ * Answers that the on-device model never writes, because a wrong one can hurt someone. Asked the
+ * same 20 health questions five times each, it once said 10 g of paracetamol a day is allowed,
+ * gave 1,200 mg as a single dose of ibuprofen, and told someone who had taken an extra blood
+ * pressure pill to take another. With search results to work from it still made doses up when
+ * the search found nothing, and its own words after a safety line could still contradict it.
  *
- * - [note]: someone took too much, or swallowed or ate something they shouldn't have. The answer
- *   starts with the Poison Control number (or the pet poison line), written here, not by the model.
- * - [isDoseQuestion]: how much of a medicine, supplement or caffeine is safe. These are searched
- *   first and answered from the pages found (`Router`), never from the model's memory.
+ * - [emergency]: someone took too much, or swallowed or ate something they shouldn't have.
+ *   The whole answer is fixed text: Poison Control (or the pet poison line), when to call 911,
+ *   and what not to do while waiting.
+ * - [isDoseQuestion]: how much of a medicine, supplement or caffeine is safe. The answer is the
+ *   search results' own words with their links ([doseReply]), never a number of the model's.
  *
  * Pure Kotlin, so it's unit-tested. The numbers are for the US, where Shuttle is mostly used.
  */
 object HealthSafety {
 
-    const val POISON = "**If someone has taken too much of a medicine or swallowed something harmful, call Poison Control " +
-        "now: 1-800-222-1222 (US), or your local emergency number. Call 911 if they're unconscious, having a seizure or " +
-        "struggling to breathe.**"
+    const val POISON = "**Call Poison Control now: 1-800-222-1222 (US), or your local emergency number.** They answer day " +
+        "and night, and will tell you exactly what to do.\n\n" +
+        "- Call 911 if they're unconscious, can't be woken, are having a seizure or are struggling to breathe.\n" +
+        "- Don't take or give another dose, and don't make anyone vomit unless you're told to.\n" +
+        "- Have the packet, or whatever was swallowed, with you, and say how much and when."
 
-    const val PET = "**If your pet ate something harmful, call your vet or the ASPCA Animal Poison Control Center now: " +
-        "(888) 426-4435 (US; a fee may apply).**"
+    const val PET = "**Call your vet or the ASPCA Animal Poison Control Center now: (888) 426-4435 (US; a fee may apply).**\n\n" +
+        "- Don't make your pet vomit unless a vet tells you to.\n" +
+        "- Say what was eaten, how much and when, and your pet's weight."
 
     private val pet = Regex(
         "\\b(?:dogs?|cats?|pupp(?:y|ies)|kittens?|pets?|rabbit|hamster|parrot|bird)\\b.{0,30}\\b(?:ate|eaten|eating|got into|swallowed|drank|licked|chewed)\\b",
@@ -38,8 +43,8 @@ object HealthSafety {
         RegexOption.IGNORE_CASE,
     )
 
-    /** The line an answer starts with, or null when the message isn't about taking or swallowing too much. */
-    fun note(message: String): String? {
+    /** The whole answer when someone took or swallowed too much, or null when the message isn't about that. */
+    fun emergency(message: String): String? {
         val m = message.replace('’', '\'')
         return when {
             pet.containsMatchIn(m) -> PET
@@ -63,12 +68,28 @@ object HealthSafety {
         RegexOption.IGNORE_CASE,
     )
 
+    /** Whether [message] asks about an amount: "and for a child?" doesn't name the medicine again. */
+    fun asksAmount(message: String): Boolean = amount.containsMatchIn(message) || Regex("\\b(?:for (?:a|my|an) |child|kid|toddler|baby|year old|pounds|lbs|kg)\\b", RegexOption.IGNORE_CASE).containsMatchIn(message)
+
     /** Whether [message] asks how much of a medicine, supplement or caffeine is safe to take. */
     fun isDoseQuestion(message: String): Boolean {
         val m = message.replace('’', '\'')
         return amount.containsMatchIn(m) && medicine.containsMatchIn(m) && !GivenText.isGiven(m)
     }
 
-    /** [answer] with the safety line in front of it, when [asked] needs one. */
-    fun withNote(asked: String, answer: String): String = note(asked)?.let { if (answer.isBlank()) it else "$it\n\n$answer" } ?: answer
+    /** A search result, as much of it as a dose answer shows. */
+    data class Found(val title: String, val site: String, val text: String, val url: String)
+
+    const val NOT_CHECKED = "I couldn't check this online, and I don't give doses from memory because I can get them wrong. " +
+        "Check the label on the packet, or ask a pharmacist. If someone may have taken too much, call Poison Control: " +
+        "1-800-222-1222 (US)."
+
+    /** The answer to a dose question: what the top results themselves say, or [NOT_CHECKED]. */
+    fun doseReply(found: List<Found>?): String {
+        val top = found.orEmpty().filter { it.text.isNotBlank() }.take(3)
+        if (top.isEmpty()) return NOT_CHECKED
+        return "Here's what these sites say. I don't give doses myself because I can get them wrong, so check the label or ask " +
+            "a pharmacist, and use the dose for the person's age and weight.\n\n" +
+            top.mapIndexed { i, r -> "${i + 1}. **${r.title}** (${r.site}): ${r.text.trim().take(320)}" }.joinToString("\n\n")
+    }
 }
