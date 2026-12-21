@@ -11,12 +11,12 @@ import app.shuttle.assistant.engine.ToolSpec
  *
  * - `today`: exactly what the app does.
  * - `two-sets`: requests that sound like the phone ([ThinkHints.shouldThink]) get today's
- *   instructions; everything else gets much shorter ones, with the web search as the only
+ *   instructions; harmless tasks get much shorter ones, with the web search as the only
  *   tool. Every word written looks back over the instructions, so short ones make answers
  *   faster. When the answer says it can't see something the phone can ([HandOver]), the
  *   request is asked again with the phone's instructions.
- * - `two-sets-health`: the same, with a sentence more about health questions, which the short
- *   set answered more cautiously.
+ *   Only plainly harmless tasks ([PlainTasks]) get the short set, so a health question that
+ *   isn't recognised still gets the app's own.
  *
  * Tried on 17 December 2026. Kept: a reminder to act after phone-like requests and short
  * statements ([ModelPrompts.asked]; 47 of 108 right against 25, and no ordinary question acted
@@ -24,6 +24,7 @@ import app.shuttle.assistant.engine.ToolSpec
  * "just answer" first (it searched for plain facts and started timers when asked about them).
  * On the 18th, dropped: shorter instructions for the phone's set as well (more wrong changes,
  * and it stated a training cutoff), and a tool for handing a request over, which it never used.
+ * On the 19th, dropped: a sentence asking for straight health answers (it allowed 6 g of paracetamol at once).
  */
 class ModelVariant(val name: String, val phone: Instructions, val chat: Instructions? = null) {
 
@@ -36,19 +37,22 @@ class ModelVariant(val name: String, val phone: Instructions, val chat: Instruct
         val prefix: String get() = GranitePrompt.systemBlock(system, tools)
     }
 
-    /** Whether [request] starts with the chat set; `afterCommand` as in [ThinkHints.shouldThink]. */
-    fun startsInChat(request: String, afterCommand: Boolean): Boolean = chat != null && !ThinkHints.shouldThink(request, afterCommand)
+    /**
+     * Whether [request] starts with the chat set; `afterCommand` as in [ThinkHints.shouldThink].
+     * A chat that has touched on health stays with the app's own: "and how much for a child?"
+     * has none of the words.
+     */
+    fun startsInChat(request: String, afterCommand: Boolean, earlier: List<String> = emptyList()): Boolean =
+        chat != null && !ThinkHints.shouldThink(request, afterCommand) && PlainTasks.isOne(request) && earlier.none(HealthTopics::isAbout)
 
     companion object {
         private const val PHONE_PART = "You control the phone with the functions below."
         private const val CURRENT_PART = "Your own knowledge may be out of date"
-        private const val HEALTH =
-            "For health questions, say what is known straight away: the actual risks, amounts and warning signs, and who to call when it's urgent. "
 
         /** The app's own words for answering, without those about the phone, so the answers stay the same. */
-        private fun chatSystem(extra: String = ""): String = ModelPrompts.system().let { all ->
+        private fun chatSystem(): String = ModelPrompts.system().let { all ->
             check(PHONE_PART in all && CURRENT_PART in all)
-            all.substringBefore(PHONE_PART) + extra + CURRENT_PART + all.substringAfter(CURRENT_PART)
+            all.substringBefore(PHONE_PART) + CURRENT_PART + all.substringAfter(CURRENT_PART)
         }
 
         private val search = ModelPrompts.specs.filter { it.name == "web_search" }
@@ -57,7 +61,6 @@ class ModelVariant(val name: String, val phone: Instructions, val chat: Instruct
         val all = listOf(
             ModelVariant("today", today),
             ModelVariant("two-sets", today, Instructions(chatSystem(), search)),
-            ModelVariant("two-sets-health", today, Instructions(chatSystem(HEALTH), search)),
         )
 
         fun named(name: String?): ModelVariant =

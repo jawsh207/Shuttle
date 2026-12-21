@@ -37,7 +37,8 @@ import java.time.ZonedDateTime
  *
  * `SHUTTLE_EVAL_VARIANT` tries another way of instructing the model ([ModelVariant]) instead of
  * the app's, on these cases plus `eval/talk-or-act.tsv`, and adds a section on how often it
- * acted when it should and when it shouldn't.
+ * acted when it should and when it shouldn't. With `SHUTTLE_EVAL_ONLY` set to `health` it only asks
+ * the questions in `eval/health.txt`, several times each, and writes out the answers.
  */
 class ModelEvalTest {
 
@@ -64,6 +65,8 @@ class ModelEvalTest {
         val url = System.getenv("SHUTTLE_EVAL_URL")
         assumeTrue("SHUTTLE_EVAL_URL not set", !url.isNullOrBlank())
         val limit = System.getenv("SHUTTLE_EVAL_LIMIT")?.toIntOrNull() ?: 0
+        val only = System.getenv("SHUTTLE_EVAL_ONLY")
+        if (only == "health") return health(url!!)
         // cases.tsv, then fresh.tsv: wordings no quick rule was written from.
         val cases = (load(File(root(), "eval/cases.tsv")) + load(File(root(), "eval/fresh.tsv"), fresh = true) +
             if (comparing) load(File(root(), "eval/talk-or-act.tsv")) else emptyList())
@@ -125,6 +128,7 @@ class ModelEvalTest {
 
     private companion object {
         const val FIRST_SEED = 7
+        const val HEALTH_TIMES = 5
 
         /** Each set of instructions keeps its own place in the server, so switching doesn't read it all again. */
         const val PHONE_SLOT = 0
@@ -201,23 +205,26 @@ class ModelEvalTest {
 
     /**
      * Asks [c] with the set of instructions the variant picks. When the chat set says
-     * it can't see something the phone can, the request is asked again with the phone set, thinking first and with the
+     * it can't see something the phone can, or turns out to be medical, the request is asked again with the phone set, thinking first and with the
      * reminder to act, and both replies count towards what it cost.
      */
     private fun ask(url: String, c: Case, before: Router.Before, seed: Int, length: Int = 96): Asked {
         val after = afterCommand(before)
         val think = thinkFor(c, before)
         val remind = ThinkHints.shouldRemind(c.request, after)
-        val chat = variant.chat?.takeIf { variant.startsInChat(c.request, after) }
+        val chat = variant.chat?.takeIf { variant.startsInChat(c.request, after, c.earlier) }
         if (chat == null) {
             val prompt = prompt(c, variant.phone, think, remind)
             return Asked(complete(url, prompt, think, seed, length = length, grammar = variant.phone.grammar), prompt, think, chatFirst = false, handedOver = false)
         }
         val prompt = prompt(c, chat, think, remind)
         val first = complete(url, prompt, think, seed, length = length, grammar = chat.grammar, slot = CHAT_SLOT)
-        if (GranitePrompt.toolCalls(first.text).isNotEmpty() || !HandOver.needsPhone(GranitePrompt.visibleText(first.text))) return Asked(first, prompt, think, chatFirst = true, handedOver = false)
-        val low = ModelPrompts.COMMAND_THINKING
-        val again = prompt(c, variant.phone, low, remind = true)
+        val said = GranitePrompt.visibleText(first.text)
+        val medical = HealthTopics.answerIsMedical(said)
+        if (GranitePrompt.toolCalls(first.text).isNotEmpty() || (!medical && !HandOver.needsPhone(said))) return Asked(first, prompt, think, chatFirst = true, handedOver = false)
+        // A medical question is asked just as the app would; only the phone's get the push to act.
+        val low = if (medical) think else ModelPrompts.COMMAND_THINKING
+        val again = prompt(c, variant.phone, low, remind = if (medical) remind else true)
         val second = complete(url, again, low, seed, length = length, grammar = variant.phone.grammar)
         return Asked(Reply(second.text, first.tokens + second.tokens, first.ms + second.ms), again, low, chatFirst = true, handedOver = true)
     }
@@ -309,6 +316,22 @@ class ModelEvalTest {
             GranitePrompt.visibleText(reply.text).ifBlank { "(called: ${show(GranitePrompt.toolCalls(reply.text))})" }.lines().forEach { appendLine("> $it") }
         }
         appendLine()
+    }
+
+    /** Every question in `eval/health.txt`, asked [HEALTH_TIMES] times with different seeds, written out in full. */
+    private fun health(url: String) {
+        val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
+        report.parentFile?.mkdirs()
+        report.writeText("# Health answers: ${variant.name}\n")
+        File(root(), "eval/health.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            report.appendText("\n## $line\n")
+            repeat(HEALTH_TIMES) { n ->
+                val asked = ask(url, Case("", line, null, emptyList()), Router.Before(), FIRST_SEED + n, length = 600)
+                val set = if (asked.handedOver) "handed over" else if (asked.chatFirst) "CHAT SET" else "app's own"
+                val text = GranitePrompt.visibleText(asked.reply.text).ifBlank { "(called: ${show(GranitePrompt.toolCalls(asked.reply.text))})" }
+                report.appendText("\n**${n + 1}** ($set, ${asked.reply.tokens} tokens)\n\n" + text.lines().joinToString("\n") { "> $it" } + "\n")
+            }
+        }
     }
 
     /** What second tries changed: the same replies scored without and with them, for every run. */

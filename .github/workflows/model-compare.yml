@@ -10,6 +10,7 @@ on:
     paths:
       - eval/talk-or-act.tsv
       - eval/answers.txt
+      - eval/health.txt
       - app/src/test/java/app/shuttle/assistant/llm/ModelVariant.kt
       - .github/workflows/model-compare.yml
   workflow_dispatch:
@@ -32,11 +33,13 @@ permissions:
 
 jobs:
   compare:
-    name: ${{ matrix.variant }}
+    name: ${{ matrix.variant }}${{ matrix.only && format('-{0}', matrix.only) }}
     strategy:
       fail-fast: false
       matrix:
-        variant: [today, two-sets, two-sets-health]
+        variant: [today, two-sets]
+        # The whole test set, or only the health questions, several times each.
+        only: ["", health]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -112,6 +115,7 @@ jobs:
           SHUTTLE_EVAL_URL: http://127.0.0.1:18080
           SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
           SHUTTLE_EVAL_VARIANT: ${{ matrix.variant }}
+          SHUTTLE_EVAL_ONLY: ${{ matrix.only }}
           SHUTTLE_EVAL_THINK: auto
           SHUTTLE_EVAL_LIMIT: ${{ inputs.limit || '0' }}
           SHUTTLE_EVAL_RUNS: ${{ inputs.runs || '3' }}
@@ -130,7 +134,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: model-comparison-${{ matrix.variant }}
+          name: model-comparison-${{ matrix.variant }}-${{ matrix.only || 'all' }}
           path: |
             model-test.md
             server.log

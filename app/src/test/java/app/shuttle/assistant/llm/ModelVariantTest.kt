@@ -27,7 +27,9 @@ class ModelVariantTest {
     @Test
     fun questionsStartInTheChatSet() {
         val v = ModelVariant.named("two-sets")
-        listOf("give me a recipe for pancakes", "my dog ate a grape, what should I do").forEach { assertTrue(it, v.startsInChat(it, false)) }
+        listOf("give me a recipe for pancakes", "why do we dream").forEach { assertTrue(it, v.startsInChat(it, false)) }
+        assertFalse(v.startsInChat("my dog ate a grape, what should I do", false))
+        assertFalse(v.startsInChat("and how much for a child", false, listOf("how much paracetamol can I take", "4 grams a day")))
         listOf("I'm stepping into a job interview", "turn the torch on").forEach { assertFalse(it, v.startsInChat(it, false)) }
         assertFalse(v.startsInChat("undo that", true))
     }
