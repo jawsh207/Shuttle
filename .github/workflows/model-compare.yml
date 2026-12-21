@@ -37,9 +37,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [today, two-sets]
+        variant: [today]
         # The whole test set, or only the health questions, several times each.
-        only: ["", health]
+        only: [health]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:

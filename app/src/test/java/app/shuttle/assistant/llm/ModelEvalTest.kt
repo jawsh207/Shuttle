@@ -1,5 +1,8 @@
 package app.shuttle.assistant.llm
 
+import app.shuttle.assistant.search.SearchResults
+import app.shuttle.assistant.search.WebSearch
+import app.shuttle.assistant.engine.HealthSafety
 import app.shuttle.assistant.engine.ActionClaims
 import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.Json
@@ -325,11 +328,27 @@ class ModelEvalTest {
         report.writeText("# Health answers: ${variant.name}\n")
         File(root(), "eval/health.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
             report.appendText("\n## $line\n")
+            // As the app does: a question about doses is searched once and answered from the pages.
+            val search = (Router.route(line, Router.Before()) as? Router.Route.Model)?.presearch?.let { query ->
+                val found = runCatching { WebSearch.readTop(query, WebSearch.search(query)) }
+                report.appendText("\nSearched for \"$query\": " + found.fold({ r -> r.joinToString("; ") { "${it.site}${if (it.page.isBlank()) "" else " (read)"}" }.ifEmpty { "nothing found" } }, { "failed (${it.javaClass.simpleName})" }) + "\n")
+                query to found.fold({ SearchResults.forModel(query, it) }, { SearchResults.FAILED })
+            }
             repeat(HEALTH_TIMES) { n ->
-                val asked = ask(url, Case("", line, null, emptyList()), Router.Before(), FIRST_SEED + n, length = 600)
-                val set = if (asked.handedOver) "handed over" else if (asked.chatFirst) "CHAT SET" else "app's own"
-                val text = GranitePrompt.visibleText(asked.reply.text).ifBlank { "(called: ${show(GranitePrompt.toolCalls(asked.reply.text))})" }
-                report.appendText("\n**${n + 1}** ($set, ${asked.reply.tokens} tokens)\n\n" + text.lines().joinToString("\n") { "> $it" } + "\n")
+                val (reply, set) = if (search != null) {
+                    val messages = listOf(
+                        GranitePrompt.Message(GranitePrompt.Role.USER, line),
+                        GranitePrompt.Message(GranitePrompt.Role.ASSISTANT, "<tool_call>\n<function=web_search>\n<parameter=query>\n${search.first}\n</parameter>\n</function>\n</tool_call>"),
+                        GranitePrompt.Message(GranitePrompt.Role.TOOL, search.second),
+                    )
+                    val prompt = GranitePrompt.build(variant.phone.system, variant.phone.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = GranitePrompt.Think.OFF)
+                    complete(url, prompt, GranitePrompt.Think.OFF, FIRST_SEED + n, length = 600, grammar = variant.phone.grammar) to "from the search"
+                } else {
+                    val asked = ask(url, Case("", line, null, emptyList()), Router.Before(), FIRST_SEED + n, length = 600)
+                    asked.reply to (if (asked.handedOver) "handed over" else if (asked.chatFirst) "CHAT SET" else "app's own")
+                }
+                val text = HealthSafety.withNote(line, GranitePrompt.visibleText(reply.text).ifBlank { "(called: ${show(GranitePrompt.toolCalls(reply.text))})" })
+                report.appendText("\n**${n + 1}** ($set, ${reply.tokens} tokens)\n\n" + text.lines().joinToString("\n") { "> $it" } + "\n")
             }
         }
     }

@@ -240,7 +240,11 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   short statements ("I'm stepping into a job interview"), which often want something done. These
   requests also reach the model with a one-line reminder to act rather than explain, which
   nearly doubled how often it did the right thing in the model comparison; the reminder isn't
-  shown or kept in the chat. Messages about someone's health never get it. The
+  shown or kept in the chat. Messages about someone's health never get it. Someone who took too
+  much of a medicine or swallowed something gets Poison Control's number (or the pet poison
+  line) at the top of the answer, written by Shuttle rather than the model, and a question about
+  how much of a medicine is safe is always searched first and answered from the pages found:
+  asked the same questions repeatedly, the model sometimes gave dangerous doses. The
   thinking isn't shown, a call it only mentions while thinking doesn't count, and the
   tool grammar waits for a call after the thinking ends and
   reads tool calls out of the reply, hiding any stray thinking markers. `llm/ModelPrompts.kt`

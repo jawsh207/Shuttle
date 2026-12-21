@@ -72,6 +72,8 @@ object Router {
         // Plainly about now (news, scores, prices, who holds an office): search first rather
         // than let the model guess from what it learned in training. Only short questions: for a
         // longer message the model decides, and writes the search words itself.
+        // How much of a medicine is safe: never from the model's memory (HealthSafety).
+        if (HealthSafety.isDoseQuestion(asked)) return Route.Model(SearchHints.queryFor(asked))
         return Route.Model(if (GivenText.isShortQuestion(asked) && SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null)
     }
 }

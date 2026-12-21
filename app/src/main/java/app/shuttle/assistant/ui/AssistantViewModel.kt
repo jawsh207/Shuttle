@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import app.shuttle.assistant.chats.ChatStore
 import app.shuttle.assistant.engine.ActionClaims
+import app.shuttle.assistant.engine.HealthSafety
 import app.shuttle.assistant.engine.Offers
 import app.shuttle.assistant.engine.Replies
 import app.shuttle.assistant.engine.CONFIRMED
@@ -543,6 +544,9 @@ class AssistantViewModel : ViewModel() {
         var showing = !mayDefer
         val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw)) }
         val thinks = mode != GranitePrompt.Think.OFF
+        // Someone took too much or swallowed something: Poison Control's number comes first,
+        // written by Shuttle, whatever the model then says.
+        val safe = { text: String -> if (given) text else HealthSafety.withNote(asked, text) }
         LocalModel.generate(
             model.file, prompt,
             maxTokens = if (thinks) 1024 + ModelPrompts.THINKING_BUDGET else 1024,
@@ -553,7 +557,7 @@ class AssistantViewModel : ViewModel() {
                 is LocalModel.Event.Text -> {
                     val visible = GranitePrompt.visibleText(event.raw)
                     if (!showing && SearchHints.showable(visible) && !SearchHints.isDeferralStart(visible)) showing = true
-                    if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(visible, sources = sources)) }
+                    if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(safe(visible), sources = sources)) }
                 }
                 is LocalModel.Event.Failed -> {
                     replace(placeholderId) { it.copy(result = ToolResult.Failed(event.message), thinking = false) }
@@ -596,7 +600,7 @@ class AssistantViewModel : ViewModel() {
                         val note = unchecked?.takeIf { !stopped }?.let { "\n\n*$it*" }.orEmpty()
                         replace(placeholderId) {
                             it.copy(
-                                result = ToolResult.Done(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." } + note, sources = sources),
+                                result = ToolResult.Done(safe(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }) + note, sources = sources),
                                 thinking = false,
                                 fromModel = text.isNotBlank(),
                                 timing = event.timing,
