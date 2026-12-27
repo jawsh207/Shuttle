@@ -1,0 +1,40 @@
+Shuttle
+Copyright 2026 jawsh207
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product depends on AndroidX and Jetpack Compose libraries
+(Apache License 2.0), including Material 3 and Material Icons.
+
+Google Sans Flex (app/src/main/res/font/google_sans_flex.ttf)
+Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)
+Licensed under the SIL Open Font License, Version 1.1. The full license ships inside the app
+at assets/licenses/google_sans_flex-OFL.txt and is in this repository at
+app/src/main/assets/licenses/google_sans_flex-OFL.txt.
+
+llama.cpp (app/src/main/cpp/llama.cpp, a git submodule)
+Copyright (c) 2023-2026 The ggml authors (https://github.com/ggml-org/llama.cpp)
+Licensed under the MIT License; see app/src/main/cpp/llama.cpp/LICENSE.
+
+KleidiAI (app/src/main/cpp/kleidiai, a git submodule)
+Copyright 2024-2026 Arm Limited and/or its affiliates (https://github.com/ARM-software/kleidiai)
+Licensed under the Apache License, Version 2.0, with parts under the BSD 3-Clause License; see
+app/src/main/cpp/kleidiai/LICENSES.
+
+The language model (IBM Granite 4.2 3B, GGUF) is not part of this repository or the app. It is
+downloaded on request from https://huggingface.co/ibm-granite/granite-4.2-3b-GGUF and is
+licensed by IBM under the Apache License, Version 2.0.
+
+Place names (app/src/main/assets/places/) come from GeoNames (https://www.geonames.org),
+licensed under the Creative Commons Attribution 4.0 License.
+
+Weather forecasts are fetched when asked from MET Norway (https://api.met.no), whose data is
+licensed under the Norwegian Licence for Open Government Data and Creative Commons
+Attribution 4.0, and from the US National Weather Service (https://www.weather.gov), whose
+data is in the public domain. Each answer names its source.
+
+Parts of llama.cpp's processor code (ggml/src/ggml-cpu/llamafile)
+Copyright 2024 Mozilla Foundation
+Licensed under the MIT License.
+
+The licence texts of llama.cpp, those parts and KleidiAI ship inside the app at assets/licenses/.

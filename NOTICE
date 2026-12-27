@@ -32,3 +32,9 @@ Weather forecasts are fetched when asked from MET Norway (https://api.met.no), w
 licensed under the Norwegian Licence for Open Government Data and Creative Commons
 Attribution 4.0, and from the US National Weather Service (https://www.weather.gov), whose
 data is in the public domain. Each answer names its source.
+
+Parts of llama.cpp's processor code (ggml/src/ggml-cpu/llamafile)
+Copyright 2024 Mozilla Foundation
+Licensed under the MIT License.
+
+The licence texts of llama.cpp, those parts and KleidiAI ship inside the app at assets/licenses/.
