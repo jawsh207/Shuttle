@@ -123,7 +123,8 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
 with emergencies. When someone took too much of a medicine or swallowed something, Shuttle answers
 with fixed text: Poison Control's number (1-800-222-1222 in the US) or the ASPCA pet poison line,
 when to call 911, and what not to do while waiting. A question about how much of a medicine is
-safe is answered with a line under it to check the label or ask a pharmacist.
+safe is answered with a line under it to check the label or ask a pharmacist, and a wrong
+Poison Control or ASPCA number in any answer is corrected before it shows.
 
 ## Web search
 

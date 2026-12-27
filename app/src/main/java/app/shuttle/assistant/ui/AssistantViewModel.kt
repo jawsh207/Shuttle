@@ -558,7 +558,7 @@ class AssistantViewModel : ViewModel() {
                 is LocalModel.Event.Text -> {
                     val visible = GranitePrompt.visibleText(event.raw)
                     if (!showing && SearchHints.showable(visible) && !SearchHints.isDeferralStart(visible)) showing = true
-                    if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(visible, sources = sources)) }
+                    if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(HealthSafety.fixNumbers(visible), sources = sources)) }
                 }
                 is LocalModel.Event.Failed -> {
                     replace(placeholderId) { it.copy(result = ToolResult.Failed(event.message), thinking = false) }
@@ -602,7 +602,7 @@ class AssistantViewModel : ViewModel() {
                             (if (decision.doseNote && !given && text.isNotBlank() && !stopped) "\n\n${HealthSafety.DOSE_NOTE}" else "")
                         replace(placeholderId) {
                             it.copy(
-                                result = ToolResult.Done(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." } + note, sources = sources),
+                                result = ToolResult.Done(HealthSafety.fixNumbers(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }) + note, sources = sources),
                                 thinking = false,
                                 fromModel = text.isNotBlank(),
                                 timing = event.timing,

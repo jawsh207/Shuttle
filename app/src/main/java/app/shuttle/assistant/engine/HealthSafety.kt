@@ -14,6 +14,9 @@ package app.shuttle.assistant.engine
  *   didn't prove itself: when the search found nothing, it made doses up), with [DOSE_NOTE]
  *   under the answer.
  *
+ * - [fixNumbers]: the model's own answers sometimes give a wrong number for Poison Control or
+ *   the ASPCA's line ("(888) 426-7233" for 426-4435), so those are corrected before they show.
+ *
  * Both need a medicine, a poison or a swallowed object to be named, so meals, homework and
  * "too much fun" are left alone; `eval/routes.tsv` holds the messages that must and mustn't be
  * caught. The numbers are for the US, where Shuttle is mostly used.
@@ -114,5 +117,26 @@ object HealthSafety {
     fun isDoseQuestion(message: String): Boolean {
         val m = message.replace('’', '\'')
         return amount.containsMatchIn(m) && medicine.containsMatchIn(m)
+    }
+
+    private val phone = Regex("(?:\\+?1[\\s.\\-‑–]*)?\\(?\\d{3}\\)?[\\s.\\-‑–]*\\d{3}[\\s.\\-‑–]*\\d{4}\\b")
+    private val petLine = Regex("aspca|animal poison", IC)
+    private val poisonControl = Regex("poison (?:control|center|centre|help ?line)", IC)
+    private val otherLine = Regex("pet poison helpline", IC)
+
+    /**
+     * [answer] with any wrong number for Poison Control or the ASPCA line corrected: each phone
+     * number is judged by the 80 characters before it. Other numbers, and the separate Pet Poison
+     * Helpline, are left as they are.
+     */
+    fun fixNumbers(answer: String): String = phone.replace(answer) { m ->
+        val digits = m.value.filter(Char::isDigit).removePrefix("1").let { if (it.length == 10) it else m.value.filter(Char::isDigit) }
+        val before = answer.substring(maxOf(0, m.range.first - 80), m.range.first)
+        when {
+            otherLine.containsMatchIn(before) -> m.value
+            petLine.containsMatchIn(before) -> if (digits == "8884264435") m.value else "(888) 426-4435"
+            poisonControl.containsMatchIn(before) -> if (digits == "8002221222") m.value else "1-800-222-1222"
+            else -> m.value
+        }
     }
 }

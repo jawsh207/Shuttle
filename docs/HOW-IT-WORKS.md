@@ -247,7 +247,8 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   of a medicine is safe is answered by the model with a line under it to check the label or ask
   a pharmacist. Asked the same questions five times, the model gave dangerous doses and told
   someone who had taken an extra pill to take another; searching first didn't help, because
-  when the search found nothing it made doses up.
+  when the search found nothing it made doses up. A wrong number for Poison Control or the
+  ASPCA's line in any of the model's answers is corrected before it shows.
 - **Talking to it.** `llm/GranitePrompt.kt` writes the conversation in Granite's own format
   (from its published chat template). Thinking is off for questions, so answers start straight
   away; requests that sound like phone commands (`engine/ThinkHints.kt`: a setting, app,
