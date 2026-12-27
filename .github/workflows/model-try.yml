@@ -1,0 +1,127 @@
+name: Model try-out
+
+# Another model against Granite on the same cases, through llama.cpp's chat API so each is asked
+# in its own format (ModelEvalTest, SHUTTLE_EVAL_API=chat). Only on this branch: the app isn't
+# changed. Each report is on the run's summary page.
+
+on:
+  push:
+    branches: [try-ministral]
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How many times to run the cases only the model handles (1 to 5)
+        required: false
+        default: "3"
+
+concurrency:
+  group: model-try
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: ${{ matrix.model }}${{ matrix.only && format('-{0}', matrix.only) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [granite, ministral]
+        only: ["", health]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch llama.cpp
+        run: git submodule update --init --depth 1
+
+      - name: Choose the model
+        id: model
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          if os.environ["MODEL"] == "granite":
+              m = json.load(open("models/manifest.json"))["model"]
+              print(f"url={m['url']}")
+              print(f"key={m['sha256']}")
+          else:
+              print("url=https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512-GGUF/resolve/main/Ministral-3-3B-Instruct-2512-Q4_K_M.gguf")
+              print("key=ministral-3-3b-instruct-2512-q4_k_m")
+          PY
+
+      - uses: actions/cache@v4
+        with:
+          path: model.gguf
+          key: model-${{ steps.model.outputs.key }}
+
+      - name: Download the model
+        env:
+          URL: ${{ steps.model.outputs.url }}
+        run: |
+          [ -f model.gguf ] || curl -fL --retry 3 -o model.gguf "$URL"
+          ls -l model.gguf; sha256sum model.gguf
+
+      - uses: actions/cache@v4
+        with:
+          path: llama-build
+          key: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-
+
+      - name: Build llama.cpp's server
+        run: |
+          cmake -S app/src/main/cpp/llama.cpp -B llama-build -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_USE_PREBUILT_UI=OFF
+          cmake --build llama-build --target llama-server -j "$(nproc)"
+
+      - name: Start the model
+        run: |
+          # --jinja: the model's own chat template, which writes its prompt and reads its tool calls.
+          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --jinja --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+          for i in $(seq 1 120); do
+            curl -sf 127.0.0.1:18080/health && exit 0
+            sleep 2
+          done
+          cat server.log; exit 1
+
+      - name: Chat template
+        run: curl -s 127.0.0.1:18080/props | python3 -c "import json,sys; print(json.load(sys.stdin).get('chat_template','')[:4000])"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Run the test set
+        env:
+          SHUTTLE_EVAL_URL: http://127.0.0.1:18080
+          SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
+          SHUTTLE_EVAL_API: chat
+          SHUTTLE_EVAL_VARIANT: today
+          SHUTTLE_EVAL_ONLY: ${{ matrix.only }}
+          SHUTTLE_EVAL_RUNS: ${{ inputs.runs || '3' }}
+        run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
+
+      - name: Server log
+        if: failure()
+        run: tail -60 server.log || true
+
+      - name: Report
+        if: always()
+        run: |
+          if [ -f model-test.md ]; then cat model-test.md; cat model-test.md >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f server.log ]; then tail -50 server.log >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-try-${{ matrix.model }}-${{ matrix.only || 'all' }}
+          path: |
+            model-test.md
+            server.log

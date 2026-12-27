@@ -194,8 +194,9 @@ class ModelEvalTest {
     /** Asks [c] as the app would ([Router.model]: thinking first and the reminder to act when it says so). */
     private fun ask(url: String, c: Case, before: Router.Before, seed: Int, length: Int = 96): Asked {
         val decision = Router.model(c.request, before)
-        val think = thinkFor(decision)
-        val prompt = prompt(c, think, remind = think != GranitePrompt.Think.OFF && decision.remind)
+        // Through the chat API there's no thinking, for any model; the reminder still comes.
+        val think = if (chatApi) GranitePrompt.Think.OFF else thinkFor(decision)
+        val prompt = prompt(c, think, remind = (chatApi || think != GranitePrompt.Think.OFF) && decision.remind)
         return Asked(complete(url, prompt, think, seed, length = length), prompt, think)
     }
 
@@ -203,7 +204,61 @@ class ModelEvalTest {
         val messages = c.earlier.mapIndexed { i, text ->
             GranitePrompt.Message(if (i % 2 == 0) GranitePrompt.Role.USER else GranitePrompt.Role.ASSISTANT, text)
         } + GranitePrompt.Message(GranitePrompt.Role.USER, ModelPrompts.asked(c.request, remind))
-        return GranitePrompt.build(variant.system, variant.tools, messages, note = ModelPrompts.note(LocalDate.of(2026, 6, 15)), think = think)
+        val note = ModelPrompts.note(LocalDate.of(2026, 6, 15))
+        return GranitePrompt.build(variant.system, variant.tools, messages, note = note, think = think).also { sent[it] = messages to note }
+    }
+
+    /**
+     * SHUTTLE_EVAL_API=chat: ask through llama.cpp's OpenAI-style chat API instead, which writes
+     * the prompt in the model's own format from its built-in template and reads its tool calls
+     * back. For trying another model (`model-try.yml`) on the same cases; Granite is run the same
+     * way beside it, so the two are compared like for like. Thinking is off, and a second try
+     * asks for any tool call rather than through the grammar.
+     */
+    private val chatApi = System.getenv("SHUTTLE_EVAL_API") == "chat"
+
+    /** The messages behind each prompt [prompt] built, for [chat]. */
+    private val sent = HashMap<String, Pair<List<GranitePrompt.Message>, String?>>()
+
+    private fun chat(url: String, prompt: String, seed: Int, length: Int, required: Boolean): Reply {
+        val (messages, note) = sent[prompt] ?: sent.entries.first { prompt.startsWith(it.key) }.value
+        val body = buildString {
+            append("{\"messages\":[{\"role\":\"system\",\"content\":").append(quote(variant.system + (note?.let { "\n\n$it" } ?: ""))).append("}")
+            for (m in messages) {
+                val role = when (m.role) { GranitePrompt.Role.USER -> "user"; GranitePrompt.Role.ASSISTANT -> "assistant"; else -> "user" }
+                append(",{\"role\":\"").append(role).append("\",\"content\":").append(quote(GranitePrompt.visibleText(m.content).ifBlank { m.content })).append("}")
+            }
+            append("],\"tools\":[").append(variant.tools.joinToString(",") { "{\"type\":\"function\",\"function\":$it}" }).append("]")
+            append(",\"tool_choice\":\"").append(if (required) "required" else "auto").append("\"")
+            append(",\"max_tokens\":").append(length)
+            append(",\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05,\"repeat_penalty\":1.05,\"seed\":").append(seed).append(",\"cache_prompt\":true}")
+        }
+        val conn = URI(url.trimEnd('/') + "/v1/chat/completions").toURL().openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 900_000
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(body.toByteArray()) }
+        val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().readText()
+        check(conn.responseCode in 200..299) { "Server said ${conn.responseCode}: ${text.take(2000)}" }
+        val json = Json.parse(text)
+        val message = (json.field("choices") as? List<*>)?.firstOrNull().field("message")
+        // Written back in Granite's format, so everything after reads the reply as before.
+        val calls = (message.field("tool_calls") as? List<*>).orEmpty().joinToString("") { call ->
+            val f = call.field("function")
+            val args = (f.field("arguments") as? String)?.let(Json::parse) as? Map<*, *> ?: emptyMap<Any, Any>()
+            "<tool_call>\n<function=${f.field("name")}>\n" + args.entries.joinToString("") { (k, v) ->
+                val value = if (v is Double && v == Math.floor(v)) v.toLong().toString() else v.toString()
+                "<parameter=$k>\n$value\n</parameter>\n"
+            } + "</function>\n</tool_call>"
+        }
+        val timings = json.field("timings")
+        return Reply(
+            ((message.field("content") as? String) ?: "") + calls,
+            (timings.field("predicted_n") as? Double)?.toInt() ?: 0,
+            (timings.field("predicted_ms") as? Double) ?: 0.0,
+        )
     }
 
     private fun matches(expected: List<List<ToolCall>>?, got: List<ToolCall>): Boolean =
@@ -326,6 +381,7 @@ class ModelEvalTest {
     }
 
     private fun complete(url: String, prompt: String, think: GranitePrompt.Think, seed: Int, mustCall: String? = null, length: Int = 96, grammar: String = variant.grammar): Reply {
+        if (chatApi) return chat(url, prompt, seed, length, required = mustCall != null)
         val thinking = think != GranitePrompt.Think.OFF
         val body = buildString {
             append("{\"prompt\":").append(quote(prompt))
