@@ -492,7 +492,8 @@ object CommandParser {
             "is\\s+$timer\\s+(?:nearly|almost|about)\\s+(?:done|finished|up|over)|" +
             "when\\s+(?:does|will|is)\\s+$timer\\s+(?:go\\s+off|going\\s+off|end|finish|ring|done|up)") { ToolCall("timers", mapOf("action" to "check")) })
         add(Rule("(?:show|open|see)\\s+(?:me\\s+)?$my\\s*timers?") { ToolCall("timers", mapOf("action" to "show")) })
-        add(Rule("(?:cancel|stop|delete|remove|end|clear|turn\\s+off|dismiss|kill)\\s+$my(?:all\\s+(?:my\\s+|the\\s+)?)?timers?") { ToolCall("timers", mapOf("action" to "cancel")) })
+        // "That timer" too: left to the model, "cancel that timer" once set a new 7-second one.
+        add(Rule("(?:cancel|stop|delete|remove|end|clear|turn\\s+off|dismiss|kill)\\s+(?:my\\s+|the\\s+|that\\s+|this\\s+|our\\s+)?(?:all\\s+(?:my\\s+|the\\s+)?)?(?:\\w+\\s+)?timers?") { ToolCall("timers", mapOf("action" to "cancel")) })
         add(Rule("(?:what|which)\\s+reminders\\s+(?:do\\s+i\\s+have|are\\s+set)|(?:show|list|read|check|what\\s+are)\\s+(?:me\\s+)?$my\\s*reminders|(?:my|any)\\s+reminders|do\\s+i\\s+have\\s+any\\s+reminders") { ToolCall("reminders", mapOf("action" to "list")) })
         add(Rule("(?:cancel|delete|remove|clear)\\s+(?:all\\s+)?(?:of\\s+)?$my\\s*reminders", verbatim = true) { ToolCall("reminders", mapOf("action" to "cancel", "which" to "all")) })
         add(Rule("(?:cancel|delete|remove|clear|forget)\\s+(?:my\\s+|the\\s+)?reminder\\s+(?:to\\s+|about\\s+|for\\s+)?(.+)", verbatim = true) { m ->

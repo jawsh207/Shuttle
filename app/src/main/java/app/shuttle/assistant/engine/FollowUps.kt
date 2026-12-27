@@ -3,7 +3,8 @@ package app.shuttle.assistant.engine
 /**
  * Commands that only make sense after the one before: "turn it off", "switch it back on",
  * "it's still on", "that didn't work", "try again", "undo that", "same for Bluetooth",
- * "leave it off", and for an alarm "make it 9 instead". They act on the last command the user
+ * "leave it off", for an alarm "make it 9 instead", and after a timer, alarm or reminder
+ * "cancel it" or "never mind", which cancels that one. They act on the last command the user
  * gave, so "Flashlight on" then "turn it off" turns the flashlight off, and "it's still on"
  * after "turn the flashlight off" tries turning it off again.
  *
@@ -40,6 +41,12 @@ object FollowUps {
         Regex("(?:and\\s+)?also\\s+(?:the\\s+|my\\s+)?(.+)"),
     )
 
+    /** "cancel it", "stop that", "never mind": after a timer, alarm or reminder, cancel it. */
+    private val cancel = Regex(
+        "(?:cancel|stop|delete|remove|clear|kill|end|scrap|undo|dismiss|turn\\s+off|get\\s+rid\\s+of)(?:\\s+$IT)?(?:\\s+(?:one|timer|alarm|reminder))?|" +
+            "(?:turn|switch|shut)\\s+$IT\\s+off|never\\s*mind|nevermind|forget\\s+(?:it|that|about\\s+it)|i\\s+don'?t\\s+need\\s+(?:it|that)(?:\\s+anymore)?",
+    )
+
     /** "make it 9 instead", "change it to 7:30": a new time for the alarm just set. */
     private val newTime = Regex("(?:make|change|move|set)\\s+it\\s+(?:to\\s+|for\\s+)?(.+?)(?:\\s+instead)?|(.+?)\\s+instead")
 
@@ -71,6 +78,8 @@ object FollowUps {
         val s = clean(said)
         if (s.isEmpty()) return null
         val base = last.args - CONFIRMED
+        // Before the on/off rules: "turn it off" after a timer means cancel it, not a switch.
+        if (cancel.matches(s)) cancelled(last, base)?.let { return it }
         fun withState(state: String) = if (hasState(last)) ToolCall(last.name, base + ("state" to state)) else null
         for (r in stillState) r.matchEntire(s)?.let { m -> return withState(if (m.groupValues[1] == "on") "off" else "on") }
         for (r in notState) r.matchEntire(s)?.let { m -> return withState(m.groupValues[1]) }
@@ -97,5 +106,17 @@ object FollowUps {
         }
         if (retry.matches(s)) return ToolCall(last.name, base)
         return null
+    }
+
+    /** What cancels the timer, alarm or reminder just set; null for anything else. */
+    private fun cancelled(last: ToolCall, args: Map<String, String>): ToolCall? = when (last.name) {
+        "set_timer" -> ToolCall("timers", mapOf("action" to "cancel"))
+        "set_alarm" -> ToolCall("alarms", buildMap {
+            put("action", "cancel")
+            args["hour"]?.let { put("hour", it) }
+            args["minute"]?.let { put("minute", it) }
+        })
+        "set_reminder" -> ToolCall("reminders", mapOf("action" to "cancel", "which" to (args["text"] ?: "next")))
+        else -> null
     }
 }

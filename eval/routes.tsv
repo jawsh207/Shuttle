@@ -10,8 +10,8 @@
 #   poison | pet     the fixed Poison Control or pet poison answer
 #   model …          the model answers; after it, what it must (think, remind, presearch, dose)
 #                    or mustn't (!think, !remind, !presearch, !dose) do
-# An optional third column says what came just before: "command" (a phone command) or
-# "model: <its reply>".
+# An optional third column says what came just before: "command" (a phone command), "after:
+# <a command>" (that command, as the quick rules understand it) or "model: <its reply>".
 
 # --- Phone commands, however the rest is worded
 wake me up at 6:30	run set_alarm
@@ -49,6 +49,20 @@ silent mode	run ringer_mode
 turn on location	run location
 what's the date	run date_time
 search for pizza	search
+I'm boiling an egg, set a timer for 7 minutes	run set_timer
+cancel that timer	run timers
+stop the egg timer	run timers
+
+# --- Follow-ups: about the command just before
+cancel that timer	run timers	after: set a timer for 7 minutes
+cancel it	run timers	after: set a timer for 7 minutes
+stop it	run timers	after: set a timer for 7 minutes
+never mind	run timers	after: set a timer for 7 minutes
+turn it off	run timers	after: set a timer for 7 minutes
+cancel that	run alarms	after: wake me up at 6:30
+never mind	run reminders	after: remind me in 20 minutes to check the oven
+turn it off	run flashlight	after: flashlight
+undo that	run wifi	after: turn on wifi
 
 # --- Commands that mention food, drink, medicine or a pet: still commands, or the model
 text mom I had an extra slice	run send_sms

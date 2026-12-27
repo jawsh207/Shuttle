@@ -40,7 +40,7 @@ class FollowUpsTest {
     @Test fun leavesEverythingElse() {
         assertNull(FollowUps.resolve("turn it off", null))
         assertNull(FollowUps.resolve("why is the sky blue", torchOn))
-        assertNull(FollowUps.resolve("turn it off", ToolCall("set_timer", mapOf("seconds" to "60"))))
+        assertNull(FollowUps.resolve("make it brighter", ToolCall("set_timer", mapOf("seconds" to "60"))))
         assertNull(FollowUps.resolve("turn on wifi", torchOn))
     }
 
@@ -57,5 +57,16 @@ class FollowUpsTest {
         // Not follow-ups.
         assertEquals(null, FollowUps.resolve("same for me", wifiOff))
         assertEquals(null, FollowUps.resolve("what's the weather too", wifiOff))
+    }
+
+    @Test
+    fun cancellingWhatWasJustSet() {
+        val timer = ToolCall("set_timer", mapOf("seconds" to "420"))
+        listOf("cancel it", "cancel that timer", "stop it", "never mind", "turn it off", "undo that", "forget it")
+            .forEach { assertEquals(it, ToolCall("timers", mapOf("action" to "cancel")), FollowUps.resolve(it, timer)) }
+        val alarm = ToolCall("set_alarm", mapOf("hour" to "6", "minute" to "30"))
+        assertEquals(ToolCall("alarms", mapOf("action" to "cancel", "hour" to "6", "minute" to "30")), FollowUps.resolve("cancel that", alarm))
+        // A switch is still switched: "turn it off" after the flashlight turns it off.
+        assertEquals("off", FollowUps.resolve("turn it off", ToolCall("flashlight", mapOf("state" to "on")))?.args?.get("state"))
     }
 }

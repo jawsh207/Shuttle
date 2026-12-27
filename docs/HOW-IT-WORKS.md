@@ -312,6 +312,8 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   still on" after "flashlight off" turns it off again. "Undo that" and "switch it back" set
   the opposite, "same for Bluetooth" or "and the hotspot too" apply the same switch to
   another feature, "leave it off" sets it, and after an alarm "make it 9 instead" moves it.
+  After a timer, alarm or reminder, "cancel it", "stop it", "turn it off" or "never mind"
+  cancels that one: left to the model, "cancel that timer" once set a new 7-second timer.
   They're handled before the parser and
   never by the model, which could otherwise just say it had done it; the model is also told
   never to claim a change it didn't make with a tool.
@@ -506,7 +508,7 @@ timers are created in your own clock app, which rings them.
 | `tools/Music.kt` | Playing music by name |
 | `tools/CallHistory.kt` | Missed and recent calls; calling back |
 | `tools/MemoryTools.kt` | Remembered facts and routines, kept on the phone |
-| `engine/FollowUps.kt` | "Turn it off", "it's still on", "try again": acting on the last command |
+| `engine/FollowUps.kt` | "Turn it off", "it's still on", "try again", "cancel it": acting on the last command |
 | `engine/Memory.kt` | Facts for the model; "my wife" → a name |
 | `engine/Routines.kt` | Matching a routine's phrase; its lines as commands |
 | `search/PageText.kt` | The readable text of a page, and the parts of a search result's page that fit the question |
