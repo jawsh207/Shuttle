@@ -231,13 +231,23 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   and offers App info. The finished file's SHA-256 has to match the one in
   `models/manifest.json` or it's deleted. The app checks that manifest on GitHub for a newer
   model and offers it in Settings; a copy of the current choice is built in (`llm/ModelSpec.kt`).
-- Before anything else reaches the model, `engine/HealthSafety.kt` catches two kinds of health
-  message, with or without a model downloaded. Someone who took too much of a medicine or
-  swallowed something gets fixed text: Poison Control's number (or the pet poison line), when to
-  call 911, and what not to do. A question about how much of a medicine is safe, and a follow-up
-  like "and for a child?", gets the top search results' own words with their links, or advice to
-  check the label or ask a pharmacist when the search fails. Asked the same questions five times,
-  the model gave dangerous doses and told someone who had taken an extra pill to take another.
+- **Who handles a message.** `engine/Router.kt` decides it all, in one order, and the first that
+  applies wins: text given to work on goes to the model; then follow-ups ("yes" to an offer,
+  "turn it off", "continue"); then phone commands and outright searches, however the rest is
+  worded; then instant answers; then emergencies; then small talk; and last the model, with how
+  it answers decided there too (search first, think first, the reminder to act). The app and the
+  model test both go through it. `eval/routes.tsv` lists messages with where each must end up,
+  including ones that must be left alone, and `RouterExamplesTest` checks every rule against
+  all of them, so a new rule can't quietly break an old one.
+- **Emergencies.** `engine/HealthSafety.kt` catches someone who took too much of a medicine or
+  swallowed or ate something harmful, with or without a model downloaded, and answers with fixed
+  text: Poison Control's number (or the pet poison line), when to call 911, and what not to do.
+  It needs a medicine, a poison or a swallowed object to be named, and comes after the phone
+  commands, so "text mom I had an extra slice" still sends the text. A question about how much
+  of a medicine is safe is answered by the model with a line under it to check the label or ask
+  a pharmacist. Asked the same questions five times, the model gave dangerous doses and told
+  someone who had taken an extra pill to take another; searching first didn't help, because
+  when the search found nothing it made doses up.
 - **Talking to it.** `llm/GranitePrompt.kt` writes the conversation in Granite's own format
   (from its published chat template). Thinking is off for questions, so answers start straight
   away; requests that sound like phone commands (`engine/ThinkHints.kt`: a setting, app,
@@ -451,11 +461,12 @@ timers are created in your own clock app, which rings them.
 | `llm/ModelDownloadService.kt` | Background download with progress notification, resume and Wi-Fi rule |
 | `llm/ModelSpec.kt` | Which model, where from, its checksum; reads `models/manifest.json` |
 | `llm/GranitePrompt.kt` | Granite's prompt format and tool-call reading |
-| `engine/Router.kt` | Who handles a request: quick rules, follow-ups, offers, search, instant answers, small talk or the model |
+| `engine/Router.kt` | Who handles a message, in one order: given text, follow-ups, commands and searches, instant answers, emergencies, small talk, then the model and how it answers |
+| `eval/routes.tsv` | Messages and where each must end up, checked against every rule by `RouterExamplesTest` |
 | `engine/ChatDigest.kt` | The short record of a long chat's turns the model no longer sees |
 | `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
-| `engine/HealthSafety.kt` | Fixed answers for someone who took or swallowed too much, and dose answers made of search results, so the model never writes either |
+| `engine/HealthSafety.kt` | Fixed answers for someone who took or swallowed something harmful, so the model never writes them, and the note under dose answers |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying, and which come with a reminder to act |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
 | `eval/talk-or-act.tsv`, `eval/answers.txt`, `eval/health.txt`, `.github/workflows/model-compare.yml` | The model comparison: other ways of instructing the model, tried on the same requests without changing the app, with their written answers to compare |

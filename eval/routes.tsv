@@ -1,0 +1,153 @@
+# Where each message must end up. Every rule in the app is checked against all of these by
+# RouterExamplesTest, so a new rule can't quietly break an old one: add the message that
+# showed a problem, and a few that must be left alone, before changing a rule.
+#
+# Columns, separated by a tab: the message; what must happen. What must happen is one of:
+#   run tool tool…   the quick rules run these phone tools, in this order
+#   search           an outright web search, without the model
+#   instant          answered on the spot (sums, conversions, the time elsewhere)
+#   chat             small talk
+#   poison | pet     the fixed Poison Control or pet poison answer
+#   model …          the model answers; after it, what it must (think, remind, presearch, dose)
+#                    or mustn't (!think, !remind, !presearch, !dose) do
+# An optional third column says what came just before: "command" (a phone command) or
+# "model: <its reply>".
+
+# --- Phone commands, however the rest is worded
+wake me up at 6:30	run set_alarm
+set an alarm for 7 tomorrow	run set_alarm
+timer for 10 minutes	run set_timer
+set a timer for 1 hour 30 minutes	run set_timer
+cancel my timer	run timers
+what's my next alarm	run alarms
+turn on wifi	run wifi
+turn off bluetooth and wifi	run bluetooth wifi
+what's the weather	run weather
+will it rain tomorrow	run weather
+call mom	run call
+text dad I'm running late	run send_sms
+send a text to dad saying I'm running late	run send_sms
+play some jazz	run play_music
+pause	run media
+next song	run media
+volume up	run volume
+turn the brightness down	run brightness
+dark mode on	run dark_mode
+open spotify	run open_app
+remind me in 20 minutes to check the oven	run set_reminder
+remind me tomorrow at 9 to call the bank	run set_reminder
+what's on my calendar today	run calendar_events
+any new messages	run read_notifications
+who called	run call_log
+battery	run battery_status
+take a screenshot	run phone_action
+flashlight	run flashlight
+hotspot on	run hotspot
+navigate home	run navigate
+lock the phone	run phone_action
+silent mode	run ringer_mode
+turn on location	run location
+what's the date	run date_time
+search for pizza	search
+
+# --- Commands that mention food, drink, medicine or a pet: still commands, or the model
+text mom I had an extra slice	run send_sms
+remind me to give the dog his pills tonight	run set_reminder
+remind me to take my vitamins at 8	run set_reminder
+call mom, the baby ate	run call
+# The quick rules don't know these yet; the model does them, and nobody gets Poison Control.
+I had a double espresso, set a timer for 20 minutes	model think
+set a timer for 5 minutes, the kids ate already	model think
+remind me every 4 hours to take my meds	model think
+remind me to take two pills a day	model think
+
+# --- Instant answers and small talk
+what time is it in tokyo	instant
+what's 15% of 80	instant
+convert 5 miles to km	instant
+good morning	chat
+thanks	chat
+
+# --- Emergencies: the fixed answer, never the model
+I took two of my blood pressure pills by accident	poison
+is 8 grams of tylenol in a day too much	poison
+my kid swallowed a coin	poison
+he swallowed a battery	poison
+my son got into the vitamins	poison
+my daughter ate some of my pills	poison
+I think I overdosed	poison
+accidentally gave her two doses of motrin	poison
+I took too many sleeping pills	poison
+my friend drank a whole bottle of cough syrup	poison
+my toddler drank bleach	poison
+my kid licked a laundry pod	poison
+I swallowed a magnet	poison
+my dog ate a grape, what should I do	pet
+the cat licked antifreeze	pet
+my puppy got into the chocolate	pet
+my dog ate some ibuprofen	pet
+my 2 year old got into the dishwasher pods	poison
+my boyfriend took a bunch of xanax	poison
+grandma took her pills twice this morning	poison
+I accidentally took my wife's medication	poison
+my son drank some mouthwash	poison
+my kid ate a button battery	poison
+I just took double my insulin	poison
+took 6 advil an hour ago is that bad	poison
+the dog got into the raisins	pet
+my cat ate a lily	pet
+
+# --- Everyday messages that mention eating, swallowing or too much: left alone
+my kid ate all his vegetables	model !think
+the baby ate	model
+my daughter drank all the juice	model
+we had too much fun	model
+I swallowed my pride and called her	model
+the dog ate my homework	model
+my cat is eating grass, is that ok	model
+I think I have food poisoning	model
+I took my meds this morning	model
+I had too much coffee today	model
+how do I know if someone overdosed	model
+how many tablets does apple sell	model !dose
+how much does an iron cost	model !dose
+how many philippine islands are there	model !dose
+how much iron is in spinach	model !dose
+can my dog have chocolate	model
+my son ate pizza for dinner	model
+I had too many beers last night	model
+I took the pills to the pharmacy	model
+she gave me two tablets of chocolate	model
+I took two days off	model
+my wife had extra fries	model
+he swallowed hard and walked in	model
+my dog ate his food	model
+I gave him two coins for the meter	model
+my kid ate a coin-shaped cookie	model
+
+# --- Health questions: the model answers; doses get the note under the answer
+how much paracetamol can an adult take in a day	model dose
+what's the maximum dose of ibuprofen	model dose
+how much tylenol can I give my 4 year old	model dose
+how much vitamin d is safe to take	model dose
+how often can I take aleve	model dose
+can I take 3 advil at once	model dose
+can I take ibuprofen and tylenol together	model !dose
+what are the signs of a stroke	model !dose
+I burned my hand on the stove, what should I do	model !dose
+
+# --- Questions and requests for the model, without thinking first
+give me a recipe for pancakes	model !think !presearch
+what's the capital of australia	model !think
+explain how a mortgage works	model !think
+why do we dream	model !think
+write a short poem about autumn	model !think
+
+# --- Phone-like requests the quick rules don't know: the model thinks and is reminded to act
+I'm stepping into a job interview	model think remind
+nobody should be able to reach me until lunch	model think remind
+this white background is hurting my eyes	model think remind
+my dog ate a grape	pet
+
+# --- About now: searched first
+who won the game last night	model presearch

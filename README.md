@@ -120,11 +120,10 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
   never to name a cutoff year.
 
 **Health answers the model never writes.** A 3B model gets doses wrong too often to be trusted
-with them. When someone took too much of a medicine or swallowed something, Shuttle answers
+with emergencies. When someone took too much of a medicine or swallowed something, Shuttle answers
 with fixed text: Poison Control's number (1-800-222-1222 in the US) or the ASPCA pet poison line,
-when to call 911, and what not to do while waiting. A question about how much of a medicine,
-supplement or caffeine is safe gets the top search results' own words with their links, and if
-the search fails, advice to check the label or ask a pharmacist, never a number from the model.
+when to call 911, and what not to do while waiting. A question about how much of a medicine is
+safe is answered with a line under it to check the label or ask a pharmacist.
 
 ## Web search
 
@@ -321,6 +320,11 @@ To build locally: `./gradlew assembleRelease`, `assemblePreview` (optimized, tes
 `assembleDebug` (debuggable, much slower to open). Unit tests:
 `./gradlew testDebugUnitTest`. Requires JDK 17, an Android SDK with compileSdk 37, and the Android NDK and CMake (Android Studio
 installs both when asked).
+
+**Where messages go.** `eval/routes.tsv` lists messages and where each must end up (a phone
+command, an instant answer, the emergency answer, the model), including ones that must be left
+alone. The unit tests check every rule against all of them, so add the message that showed a
+problem there before changing a rule.
 
 **Model test.** `eval/cases.tsv` lists requests and the tool call the model should make for
 each. **Actions › Model test** runs them through the real model on GitHub's machines (it also

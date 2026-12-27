@@ -40,11 +40,11 @@ class GivenTextTest {
     }
 
     @Test fun onlyShortQuestionsAreSearchedUnasked() {
-        assertEquals(Router.Route.Model("Who is the president"), Router.route("Who is the president?", Router.Before()))
+        assertEquals("Who is the president", (Router.route("Who is the president?", Router.Before()) as Router.Route.Model).presearch)
         val long = "I was talking with my brother about phones and he thinks the latest ones are not worth it for most people, " +
             "what would you say matters most when choosing one if you keep it for years?"
         assertFalse(GivenText.isGiven(long))
-        assertEquals(Router.Route.Model(null), Router.route(long, Router.Before()))
+        assertEquals(null, (Router.route(long, Router.Before()) as Router.Route.Model).presearch)
     }
 
     @Test fun longDictationStillWorks() {

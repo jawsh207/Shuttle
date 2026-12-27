@@ -27,7 +27,7 @@ class RouterTest {
 
     @Test
     fun questionsGoToTheModelSearchingFirstWhenCurrent() {
-        assertEquals(Router.Route.Model(null), route("explain how photosynthesis works"))
+        assertEquals(null, (route("explain how photosynthesis works") as Router.Route.Model).presearch)
         assertTrue((route("who won the super bowl this year") as Router.Route.Model).presearch != null)
         assertEquals(Router.Route.NoModel, route("explain how photosynthesis works", Router.Before(modelReady = false)))
     }

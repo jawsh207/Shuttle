@@ -3,13 +3,23 @@ package app.shuttle.assistant.engine
 import java.time.ZonedDateTime
 
 /**
- * Decides who handles a request: the quick rules, a follow-up to the last command, a "yes" to
- * the model's offer, a search, an instant answer, small talk, or the model. Text given to work
- * on ([GivenText]) skips all of that and goes to the model.
+ * The one place that decides what a message does. In this order, and the first that applies
+ * wins:
+ *
+ * 1. Text given to work on ([GivenText]): the model, unless it's dictated into a message or note.
+ * 2. A follow-up: "yes" to the model's offer of a phone action, "turn it off" after a command,
+ *    "continue" mid-answer.
+ * 3. Phone commands and outright searches ([CommandParser]), however the rest is worded.
+ * 4. Instant answers ([InstantAnswers]): sums, conversions, the time elsewhere.
+ * 5. Emergencies ([HealthSafety]): fixed text, never the model, even before it's downloaded.
+ * 6. Small talk ([SmallTalk]), outside a chat with the model.
+ * 7. The model, with how it should answer decided here too ([Route.Model]): search first, think
+ *    first, a reminder to act, or a search if it answers "I don't have real-time information".
  *
  * Pure, so the app (`AssistantViewModel.submit`) and the model test (`ModelEvalTest`) take
- * exactly the same path: the test's whole-assistant score is the app's real behaviour, not a
- * copy of it. Shared text and routines are handled before this, in the app.
+ * exactly the same path. `eval/routes.tsv` holds messages with where they must, and mustn't,
+ * end up; `RouterExamplesTest` checks every rule against all of them, so a new rule can't
+ * quietly break an old one. Shared text and routines are handled before this, in the app.
  */
 object Router {
 
@@ -22,9 +32,10 @@ object Router {
         /** The model's last reply, when the last exchange was one. */
         val lastModelText: String? = null,
         val modelReady: Boolean = true,
-        /** What the user asked last time, for "and for a child?" after a dose question. */
-        val lastAsked: String? = null,
-    )
+    ) {
+        /** The last exchange was a phone command, or the model offering one. */
+        val afterCommand: Boolean get() = lastIsCommand || lastModelText?.let(Offers::isOffer) == true
+    }
 
     sealed interface Route {
         /** Phone commands to run. */
@@ -33,12 +44,21 @@ object Router {
         data class Search(val query: String, val refersBack: Boolean) : Route
         data class Instant(val text: String) : Route
         data class Chat(val reply: SmallTalk.Reply) : Route
-        /** Someone took or swallowed too much: fixed text, never the model ([HealthSafety]). */
+        /** Someone took or swallowed something harmful: fixed text, never the model ([HealthSafety]). */
         data class Safety(val text: String) : Route
-        /** How much of a medicine is safe: search results shown as they are, never the model. */
-        data class Dose(val query: String) : Route
-        /** The model, after a search for [presearch] when the question is plainly about now. */
-        data class Model(val presearch: String?) : Route
+        /**
+         * The model. [presearch]: search for this first, the question being plainly about now.
+         * [think]: think briefly first, the request sounding like the phone ([ThinkHints]), and
+         * [remind]: with the reminder to act. [mayDefer]: a short question, searched instead if
+         * the answer starts "I don't have real-time information". [doseNote]: [HealthSafety.DOSE_NOTE] goes under it.
+         */
+        data class Model(
+            val presearch: String?,
+            val think: Boolean = false,
+            val remind: Boolean = false,
+            val mayDefer: Boolean = false,
+            val doseNote: Boolean = false,
+        ) : Route
         /** "Continue", "next": carry on with the model's answer. */
         data object ModelFollowUp : Route
         /** The model would answer, but it isn't downloaded yet. */
@@ -46,18 +66,12 @@ object Router {
     }
 
     fun route(asked: String, before: Before, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): Route {
-        // Pasted text goes straight to the model: the words in it aren't a command or a search.
+        // 1. Pasted text goes straight to the model: the words in it aren't a command or a search.
         if (GivenText.isGiven(asked)) {
             GivenText.dictated(asked)?.let { return Route.Run(listOf(it)) }
             return if (before.modelReady) Route.Model(null) else Route.NoModel
         }
-        // Where a wrong answer can hurt someone, the model doesn't write it, with or without a model.
-        HealthSafety.emergency(asked)?.let { return Route.Safety(it) }
-        if (HealthSafety.isDoseQuestion(asked)) return Route.Dose(SearchHints.queryFor(asked))
-        if (before.lastAsked != null && HealthSafety.isDoseQuestion(before.lastAsked) && HealthSafety.asksAmount(asked)) {
-            return Route.Dose(SearchHints.queryFor("${before.lastAsked} $asked"))
-        }
-        // "Yes" to the model offering a phone action: exactly that, when the quick rules know it.
+        // 2. "Yes" to the model offering a phone action: exactly that, when the quick rules know it.
         if (before.lastModelText != null && Replies.yesNo(asked) == Replies.Answer.YES) {
             Offers.call(before.lastModelText)?.let { return Route.Run(listOf(it)) }
         }
@@ -71,19 +85,36 @@ object Router {
         // Mid-conversation with the model, "continue" or "next" means go on with that answer.
         val inModelChat = before.modelReady && before.lastModelText != null
         if (inModelChat && CommandParser.isFollowUp(asked)) return Route.ModelFollowUp
+        // 3. Phone commands, whatever else the message says.
         val calls = CommandParser.parseAll(asked)
         calls.singleOrNull()?.takeIf { it.name == "web_search" }?.let { search ->
             val query = search.args["query"] ?: asked
             return Route.Search(query, SearchHints.refersBack(query))
         }
         if (calls.isNotEmpty()) return Route.Run(calls)
-        // Sums, conversions and the time elsewhere: on the spot, even mid-chat.
+        // 4. Sums, conversions and the time elsewhere: on the spot, even mid-chat.
         InstantAnswers.answer(asked, now, use24h)?.let { return Route.Instant(it) }
+        // 5. Where a wrong answer can hurt someone, the model doesn't write it.
+        HealthSafety.emergency(asked)?.let { return Route.Safety(it) }
+        // 6.
         if (!inModelChat) SmallTalk.reply(asked)?.let { return Route.Chat(it) }
         if (!before.modelReady) return Route.NoModel
-        // Plainly about now (news, scores, prices, who holds an office): search first rather
-        // than let the model guess from what it learned in training. Only short questions: for a
-        // longer message the model decides, and writes the search words itself.
-        return Route.Model(if (GivenText.isShortQuestion(asked) && SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null)
+        return model(asked, before)
+    }
+
+    /** 7. How the model answers [asked]; also for "continue", which goes on with the last answer. */
+    fun model(asked: String, before: Before): Route.Model {
+        val think = ThinkHints.shouldThink(asked, before.afterCommand)
+        val short = GivenText.isShortQuestion(asked)
+        return Route.Model(
+            // Plainly about now (news, scores, prices, who holds an office): search first rather
+            // than let the model guess. Only short questions: for a longer message the model
+            // decides, and writes the search words itself.
+            presearch = if (short && SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null,
+            think = think,
+            remind = think && ThinkHints.shouldRemind(asked, before.afterCommand),
+            mayDefer = short,
+            doseNote = HealthSafety.isDoseQuestion(asked),
+        )
     }
 }
