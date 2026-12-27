@@ -1,6 +1,6 @@
 name: Model try-out
 
-# Another model against Granite on the same cases, through llama.cpp's chat API so each is asked
+# Another model on Granite's cases (Ministral 3 3B, then LFM2.5 2.6B), through llama.cpp's chat API so each is asked
 # in its own format (ModelEvalTest, SHUTTLE_EVAL_API=chat). Only on this branch: the app isn't
 # changed. Each report is on the run's summary page.
 
@@ -27,7 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [granite, ministral]
+        # Granite through the chat API made a poor control (its template thinks at length, and
+        # answers came out cut off), so its app-path results are the comparison instead.
+        model: [lfm25]
         only: ["", health]
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -48,6 +50,10 @@ jobs:
               m = json.load(open("models/manifest.json"))["model"]
               print(f"url={m['url']}")
               print(f"key={m['sha256']}")
+          elif os.environ["MODEL"] == "lfm25":
+              # Liquid's quantization-aware Q4_0: the format the app runs fastest on the phone.
+              print("url=https://huggingface.co/LiquidAI/LFM2.5-2.6B-GGUF/resolve/main/LFM2.5-2.6B-QAD-Q4_0.gguf")
+              print("key=lfm2.5-2.6b-qad-q4_0")
           else:
               print("url=https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512-GGUF/resolve/main/Ministral-3-3B-Instruct-2512-Q4_K_M.gguf")
               print("key=ministral-3-3b-instruct-2512-q4_k_m")
