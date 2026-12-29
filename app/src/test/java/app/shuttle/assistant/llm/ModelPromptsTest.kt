@@ -28,14 +28,14 @@ class ModelPromptsTest {
     }
 
     @Test fun toolListIsCompact() {
-        assertTrue(ModelPrompts.tools.all { it.startsWith("{\"name\": ") && !it.contains('\n') })
+        assertTrue(ModelPrompts.tools.all { !it.contains('\n') })
+        assertTrue(ModelPrompts.tools.any { it.startsWith("set_switch(setting: flashlight|wifi|") && it.contains(", state: on|off|toggle): ") })
         // Read once per model and then saved, but the first read happens on the phone's CPU,
         // so growth should be a choice: raise this deliberately, not by accident.
         val size = ModelPrompts.prefix().length
-        // About 3.6K tokens: read once per model and saved, but it shares the 12K context with
-        // the chat, shared text and the reply. Raised from 13,500 for the situation examples,
-        // and from 14,000 for the alarms and timers tools.
-        assertTrue("prefix is $size chars", size < 14700)
+        // About 1,950 tokens: every word written looks back over it, so a longer start writes
+        // slower. Cut from 14,566 characters in December 2026.
+        assertTrue("prefix is $size chars", size < 8200)
     }
 
     @Test fun promptStartIsStableAndDatedOnly() {

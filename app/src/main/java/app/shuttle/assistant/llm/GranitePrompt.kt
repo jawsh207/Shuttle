@@ -9,8 +9,8 @@ import app.shuttle.assistant.engine.ToolCall
  * This reproduces the model's published chat template (chat_template.jinja in the
  * ibm-granite/granite-4.2-3b repository) with thinking turned off, so answers start straight
  * away instead of after a hidden reasoning pass. Messages are wrapped in `<|im_start|>role` …
- * `<|im_end|>`; tools are listed in the system message as one JSON object per line inside
- * `<tools>`; the model asks for a tool with
+ * `<|im_end|>`; tools are listed in the system message one per line inside `<tools>` (the
+ * template writes JSON; Shuttle writes a shorter one-line form, see `ModelPrompts.tools`); the model asks for a tool with
  * `<tool_call><function=name><parameter=key>value</parameter></function></tool_call>`; tool
  * results go back as a user message wrapped in `<tool_response>`.
  *
@@ -35,8 +35,7 @@ object GranitePrompt {
             "</IMPORTANT>"
 
     /**
-     * The full prompt for the next reply. [tools] are single-line JSON objects
-     * (`{"name": …, "description": …, "parameters": …}`); empty means no tools. [note] is a
+     * The full prompt for the next reply. [tools] are one line each; empty means no tools. [note] is a
      * short extra system message placed after the shared start (the template allows system
      * messages there).
      */

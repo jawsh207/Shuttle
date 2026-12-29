@@ -147,7 +147,7 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   words. The instructions only change with an update, so the saved copy stays valid; the date
   goes in a separate short note after them. The model's memory (about 3 GB: the model itself, and 1 GB for the chat) is freed after ten
   quiet minutes with Shuttle out of view; while the chat or panel is showing, it stays loaded. The context is capped at 12,000 tokens: the instructions and tool list take
-  about 3,500, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
+  about 1,950, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
   tokens. Sampling is gentle (temperature 0.3, with min-p and a light repeat penalty so a
   small model doesn't loop through the same list item).
 - **Answers carry on.** An answer keeps being written if you switch to another chat or close
@@ -326,7 +326,11 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   which answers came from the model, so this works in a reopened chat too. To keep that start short and unchanging, it holds only the date (not the time), and
   the model sees a compact tool list: the twelve on/off switches are one "set switch" tool and
   every "is it on?" question is one "check setting" tool, which are turned back into the real
-  tools before anything runs.
+  tools before anything runs. Each tool is written as one short line (its name, arguments and
+  choices, and what it does) rather than the JSON the model's format suggests: every word the
+  model writes looks back over this start, and the shorter form halved it and wrote about a
+  third faster, with the same score in the model comparison. That shorter wording was more
+  willing to give medicine doses, so it says outright not to give dose numbers.
 - **Doing things.** When the model asks for a tool, the call runs through the same device tools
   as a typed command. Arguments the tool doesn't declare are thrown away first, so the model
   can't mark a call or text as already confirmed: those always stop at the confirmation card.
@@ -486,7 +490,7 @@ timers are created in your own clock app, which rings them.
 | `engine/HealthSafety.kt` | Fixed answers for someone who took or swallowed something harmful, so the model never writes them, and the note under dose answers |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying, and which come with a reminder to act |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
-| `eval/talk-or-act.tsv`, `eval/answers.txt`, `eval/health.txt`, `.github/workflows/model-compare.yml` | The model comparison: other ways of instructing the model, tried on the same requests without changing the app, with their written answers to compare |
+| `eval/talk-or-act.tsv`, `eval/answers.txt`, `eval/health.txt`, `.github/workflows/model-compare.yml` | The model comparison: other ways of instructing the model, tried on the same requests without changing the app, with their written answers to compare; `SHUTTLE_EVAL_ONLY=speed` times written answers |
 | `eval/cases.tsv`, `eval/fresh.tsv`, `.github/workflows/model-test.yml` | The model test: requests, the calls they should make, and the run that scores them |
 | `llm/ModelPrompts.kt` | The model's instructions, its tools, and the argument safety check |
 | `app/src/main/cpp/shuttle_llm.cpp` | Native bridge: load, generate (with the tool grammar), free |

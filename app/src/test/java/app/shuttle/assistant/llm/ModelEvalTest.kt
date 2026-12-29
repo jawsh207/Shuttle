@@ -38,7 +38,8 @@ import java.time.ZonedDateTime
  * `SHUTTLE_EVAL_VARIANT` tries another way of instructing the model ([ModelVariant]) instead of
  * the app's, on these cases plus `eval/talk-or-act.tsv`, and adds a section on how often it
  * acted when it should and when it shouldn't. With `SHUTTLE_EVAL_ONLY` set to `health` it only asks
- * the questions in `eval/health.txt`, several times each, and writes out the answers.
+ * the questions in `eval/health.txt`, several times each, and writes out the answers; with `speed`,
+ * it times full answers to `eval/answers.txt` ([speed]).
  */
 class ModelEvalTest {
 
@@ -65,6 +66,7 @@ class ModelEvalTest {
         val limit = System.getenv("SHUTTLE_EVAL_LIMIT")?.toIntOrNull() ?: 0
         val only = System.getenv("SHUTTLE_EVAL_ONLY")
         if (only == "health") return health(url!!)
+        if (only == "speed") return speed(url!!)
         // cases.tsv, then fresh.tsv: wordings no quick rule was written from.
         val cases = (load(File(root(), "eval/cases.tsv")) + load(File(root(), "eval/fresh.tsv"), fresh = true) +
             if (comparing) load(File(root(), "eval/talk-or-act.tsv")) else emptyList())
@@ -277,6 +279,57 @@ class ModelEvalTest {
             GranitePrompt.visibleText(reply.text).ifBlank { "(called: ${show(GranitePrompt.toolCalls(reply.text))})" }.lines().forEach { appendLine("> $it") }
         }
         appendLine()
+    }
+
+    /** How many tokens the server's model reads [text] as. */
+    private fun tokens(url: String, text: String): Int {
+        val conn = URI(url.trimEnd('/') + "/tokenize").toURL().openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write("{\"content\":${quote(text)},\"parse_special\":true}".toByteArray()) }
+        return (Json.parse(conn.inputStream.bufferedReader().readText()).field("tokens") as? List<*>)?.size ?: -1
+    }
+
+    /**
+     * SHUTTLE_EVAL_ONLY=speed: every question in `eval/answers.txt` answered in full, with no
+     * thinking and no grammar, timing the writing. For comparing ways of making answers faster
+     * (shorter instructions, a server guessing ahead with `--spec-type`), so it also reports how
+     * many of the guessed tokens were accepted. Run on a server's processor, not a phone's: the
+     * gains, not the speeds, are what carries over.
+     */
+    private fun speed(url: String) {
+        val report = System.getenv("SHUTTLE_EVAL_REPORT")?.let(::File) ?: File("build/model-eval.md")
+        report.parentFile?.mkdirs()
+        val label = System.getenv("SHUTTLE_EVAL_LABEL") ?: variant.name
+        var written = 0; var ms = 0.0; var drafted = 0; var accepted = 0
+        val rows = StringBuilder()
+        File(root(), "eval/answers.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            val c = Case("", line.replace("\\n", "\n"), null, emptyList())
+            val prompt = prompt(c, GranitePrompt.Think.OFF, remind = false)
+            val body = "{\"prompt\":${quote(prompt)},\"n_predict\":500,\"temperature\":0.3,\"top_p\":0.95,\"min_p\":0.05," +
+                "\"repeat_penalty\":1.05,\"seed\":$FIRST_SEED,\"cache_prompt\":true}"
+            val conn = URI(url.trimEnd('/') + "/completion").toURL().openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.readTimeout = 900_000
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val t = Json.parse(conn.inputStream.bufferedReader().readText()).field("timings")
+            val n = (t.field("predicted_n") as? Double)?.toInt() ?: 0
+            val m = (t.field("predicted_ms") as? Double) ?: 0.0
+            val d = (t.field("draft_n") as? Double)?.toInt() ?: 0
+            val a = (t.field("draft_n_accepted") as? Double)?.toInt() ?: 0
+            written += n; ms += m; drafted += d; accepted += a
+            rows.appendLine("| ${shown(c).take(60)} | $n | ${"%.1f".format(n * 1000 / m.coerceAtLeast(1.0))} | ${if (d > 0) "$a / $d" else "-"} |")
+        }
+        report.writeText(
+            "# Speed: $label\n\n" +
+                "Instructions: ${variant.prefix.length} characters, ${tokens(url, variant.prefix)} tokens.\n\n" +
+                "**Wrote $written tokens in ${"%.0f".format(ms / 1000)} s: ${"%.2f".format(written * 1000 / ms)} tokens a second." +
+                (if (drafted > 0) " Guessed ahead $drafted, accepted $accepted (${100 * accepted / drafted}%)." else "") + "**\n\n" +
+                "| Question | Tokens | Per second | Guesses accepted |\n| --- | --- | --- | --- |\n" + rows,
+        )
     }
 
     /** Every question in `eval/health.txt`, asked [HEALTH_TIMES] times with different seeds, written out in full. */

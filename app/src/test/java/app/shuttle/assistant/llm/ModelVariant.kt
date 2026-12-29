@@ -1,6 +1,5 @@
 package app.shuttle.assistant.llm
 
-import app.shuttle.assistant.engine.ToolSchemas
 import app.shuttle.assistant.engine.ToolSpec
 
 /**
@@ -15,9 +14,16 @@ import app.shuttle.assistant.engine.ToolSpec
  * first step choosing a tool or "just answer" (it searched for plain facts), and separate short
  * instructions for questions with the full ones only for the phone: as fast as hoped only when
  * health questions also went to the short ones, and there it gave dangerous doses.
+ *
+ * Also December 2026, for speed (`SHUTTLE_EVAL_ONLY=speed` times written answers). Kept: tighter
+ * wording with each tool as one line instead of JSON, about half the tokens and a third faster,
+ * whole assistant 215 of 243 against 216; it gave doses the longer wording declined, so it gained
+ * a line about doses. Dropped: the same wording with JSON written without spaces (6% faster but
+ * longer answers), guessing ahead from repeated words (no guess accepted), and a small helper
+ * model (Granite 4.0 350M: llama.cpp refuses it, its vocabulary differs from Granite 4.2's).
  */
 class ModelVariant(val name: String, val system: String, specs: List<ToolSpec>) {
-    val tools: List<String> = specs.map(ToolSchemas::toolJson)
+    val tools: List<String> = specs.map(ModelPrompts::signature)
     val grammar: String = ToolGrammar.of(specs)
 
     /** What's read before every chat. */

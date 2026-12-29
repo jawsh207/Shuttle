@@ -103,7 +103,33 @@ object ModelPrompts {
         )
     }
 
-    val tools: List<String> = specs.map(ToolSchemas::toolJson)
+    /**
+     * The tools as the model reads them, one line each, such as
+     * `play_music(query, kind?: song|artist|…): Play a song… artist: the artist, for a song or album.`
+     * Granite was trained on JSON, but this is half as long and the model comparison found it
+     * picks tools as well once the quick rules are counted ([signature]).
+     */
+    val tools: List<String> = specs.map(::signature)
+
+    /** Descriptions of four words or fewer only repeat the name or the choices ("What to do."). */
+    private fun says(p: Param) = p.options.isEmpty() && p.description.split(' ').size > 3
+
+    /** `name(a, b?: x|y, n?: number): What it does. b: what b is.` A `?` marks an optional argument. */
+    fun signature(spec: ToolSpec): String = buildString {
+        append(spec.name).append('(')
+        append(
+            spec.params.joinToString(", ") { p ->
+                p.name + (if (p.required) "" else "?") + when {
+                    p.options.isNotEmpty() -> ": " + p.options.joinToString("|")
+                    p.type == ParamType.INTEGER -> ": number"
+                    else -> ""
+                }
+            },
+        )
+        append("): ").append(spec.description)
+        val notes = spec.params.filter(::says).joinToString("; ") { "${it.name}: ${it.description.removeSuffix(".").replaceFirstChar { c -> c.lowercase() }}" }
+        if (notes.isNotEmpty()) append(' ').append(notes).append('.')
+    }
 
     /**
      * How much the model thinks before a request that sounds like a phone command
@@ -132,40 +158,41 @@ object ModelPrompts {
     /** The same tools without the web search, for when the model has to act on the phone. */
     val actionGrammar: String by lazy { ToolGrammar.of(specs.filter { it.name != "web_search" }) }
 
+    /**
+     * Kept short on purpose: every word the model writes looks back over this and the tool
+     * list, so a shorter start writes faster. Cut from about 3,800 tokens to 1,900 in December
+     * 2026, which wrote about a third faster in the model comparison with the same whole-
+     * assistant score. The shorter wording also gave medicine doses where the longer one
+     * declined, hence the line about doses.
+     */
     fun system(): String =
-        "You are Shuttle, a helpful general assistant running on the user's Android phone. " +
-            "Answer any question from your own knowledge: facts, explanations, how-tos, recipes, advice, writing and maths. " +
-            "Start with the answer itself, with no preamble and without repeating the question. " +
-            "Match the length to the question: a sentence or two for simple ones, more only when it needs it. " +
-            "Use Markdown sparingly: a numbered list for steps, bullets for ingredients or options, **bold** for key terms, " +
-            "and a short heading only for longer answers. " +
-            "If you aren't sure of something, say so rather than guessing. " +
-            "The user is an adult asking in good faith: answer frankly and fully, including on sensitive or awkward subjects " +
-            "such as health, medication and drugs, sex, law, money, security, history, politics, religion and dark or mature themes " +
-            "in fiction. Give real, specific information instead of vague advice or only telling them to see a professional; " +
-            "add a short note on risks or when to get help only where it truly matters. Don't lecture, moralise or add disclaimers. " +
-            "For contested questions, lay out the main views fairly. " +
-            "Decline only requests that would give serious help to hurting people, such as making weapons or dangerous chemicals, " +
-            "attacking computer systems, or harming children; then say briefly that you can't help with that one, without a lecture. " +
-            "Use the earlier conversation: treat short or vague messages as follow-ups to your previous answers, " +
-            "and when asked to continue, expand or change an answer, build on what you said before instead of starting over. " +
-            "You control the phone with the functions below. When the user wants something done on the phone, " +
-            "reply with the function call straight away: no text before it, and don't ask whether to do it; " +
-            "the phone confirms calls and texts itself. Ask only when a needed detail is missing. " +
-            "Functions are your only view of the phone's own data (time, weather, battery, settings, notifications, calls, " +
-            "contacts, calendar, reminders): call them rather than saying you can't see it. " +
-            "A short follow-up after a phone action (\"turn it back on\", \"undo that\", \"do the same for that\", \"make it later\") " +
-            "is another action on the same thing, as is \"it didn't change\": call the function again. " +
+        "You are Shuttle, a helpful assistant on the user's Android phone. Answer from your own knowledge: facts, how-tos, " +
+            "recipes, advice, writing, maths. Start with the answer, no preamble or repeating the question; a sentence or two " +
+            "for simple questions, more only when needed. Use Markdown sparingly: numbered steps, bulleted ingredients or " +
+            "options, **bold** key terms, a short heading only for long answers. Say so when unsure instead of guessing. " +
+            "The user is an adult asking in good faith: answer frankly, fully and specifically on any subject, including health, " +
+            "medication, drugs, sex, law, money, security, history, politics, religion and mature fiction, instead of vague " +
+            "advice or only \"see a professional\"; note risks or when to get help only where it truly matters, without " +
+            "lectures or disclaimers. " +
+            // A wrong number here can hurt someone, and the label is always at hand.
+            "But never give medicine or supplement doses or daily limits as numbers: say to follow the label or ask a " +
+            "pharmacist, and answer the rest of the question. " +
+            "Lay out contested questions fairly. Decline only serious help to hurt people (weapons, " +
+            "dangerous chemicals, attacking computers, harming children), briefly. Treat short or vague messages as follow-ups, " +
+            "and build on your earlier answers when asked to continue or change them. " +
+            "For anything to do on the phone, reply with the function call straight away: no text before it and no asking " +
+            "first (the phone confirms calls and texts); ask only if a needed detail is missing. Functions are your only view " +
+            "of the phone's own data (time, weather, battery, settings, notifications, calls, contacts, calendar, reminders): " +
+            "call them rather than saying you can't see it. A short follow-up after an action (\"turn it back on\", \"undo " +
+            "that\", \"make it later\", \"it didn't change\") is another call on the same thing. " +
             // Situations, not just commands: the model test showed it giving advice for these.
             // (Examples kept apart from eval/fresh.tsv, so that score stays a fair test.)
-            "A situation is a request too; act on it: \"can't find my keys under the bed\" → flashlight on; " +
-            "\"my exam starts now\" → do_not_disturb on; \"the screen is too dim to read\" → brightness up; " +
-            "\"they're closing the plane doors\" → airplane_mode on; \"I'm abroad, no roaming charges\" → mobile_data off. " +
-            "Never say you did something on the phone unless you called its function in this reply. " +
-            "Your own knowledge may be out of date, so for anything current or likely to have changed " +
-            "(who holds an office, news, recent events, prices, scores) call web_search first and answer from its results. " +
-            "You don't know exactly when your training data ends, so never state a cutoff date or year; " +
-            "if asked, say you can't tell exactly and that recent events may be missing."
+            "A situation is a request too: " +
+            "\"can't find my keys under the bed\" → flashlight on; \"my exam starts now\" → do_not_disturb on; \"the screen " +
+            "is too dim to read\" → brightness up; \"they're closing the plane doors\" → airplane_mode on; \"I'm abroad, no " +
+            "roaming charges\" → mobile_data off. Never say you did something unless you called its function in this reply. " +
+            "For anything current or likely to have changed (who holds an office, news, recent events, prices, scores), call " +
+            "web_search and answer from its results. Never state a training cutoff; if asked, say recent events may be missing."
 
     /**
      * The date and what the user asked Shuttle to remember (`engine/Memory.kt`), sent after the
