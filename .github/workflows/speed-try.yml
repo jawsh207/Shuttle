@@ -24,16 +24,7 @@ permissions:
 
 jobs:
   speed:
-    name: ${{ matrix.variant }}-${{ matrix.spec }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { variant: today, spec: none }
-          - { variant: today, spec: draft }
-          - { variant: today, spec: ngram }
-          - { variant: trimmed, spec: none }
-          - { variant: signatures, spec: none }
+    name: same machine
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -64,10 +55,6 @@ jobs:
           [ -f model.gguf ] || curl -fL --retry 3 -o model.gguf "$URL"
           ls -l model.gguf
 
-      - name: Download the helper model
-        if: matrix.spec == 'draft'
-        run: curl -fL --retry 3 -o draft.gguf https://huggingface.co/unsloth/granite-4.0-350m-GGUF/resolve/main/granite-4.0-350m-Q4_0.gguf
-
       - uses: actions/cache@v4
         with:
           path: llama-build
@@ -81,25 +68,6 @@ jobs:
             -DLLAMA_USE_PREBUILT_UI=OFF
           cmake --build llama-build --target llama-server -j "$(nproc)"
 
-      - name: Start the model
-        env:
-          SPEC: ${{ matrix.spec }}
-        run: |
-          case "$SPEC" in
-            draft) EXTRA="-md draft.gguf --spec-type draft-simple" ;;
-            ngram) EXTRA="--spec-type ngram-mod" ;;
-            *) EXTRA="" ;;
-          esac
-          nohup llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 $EXTRA --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
-          for i in $(seq 1 120); do
-            curl -sf 127.0.0.1:18080/health && exit 0
-            sleep 2
-          done
-          cat server.log; exit 1
-
-      - name: Server start-up log
-        run: grep -i -E 'draft|spec|vocab|compatib' server.log | head -20 || true
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -108,13 +76,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Time the answers
+        # One machine for every setting, twice over in turn: cloud machines differ in speed by
+        # about a third, so only timings taken side by side can be compared.
         env:
           SHUTTLE_EVAL_URL: http://127.0.0.1:18080
           SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
           SHUTTLE_EVAL_ONLY: speed
-          SHUTTLE_EVAL_VARIANT: ${{ matrix.variant }}
-          SHUTTLE_EVAL_LABEL: ${{ matrix.variant }}, guessing ahead ${{ matrix.spec }}
-        run: ./gradlew --stacktrace testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
+        run: |
+          ./gradlew -q compileDebugUnitTestKotlin
+          for round in 1 2; do
+            for setting in today:none trimmed:none signatures:none today:ngram; do
+              variant=${setting%:*}; spec=${setting#*:}
+              EXTRA=""; [ "$spec" = ngram ] && EXTRA="--spec-type ngram-mod"
+              llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 $EXTRA --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+              pid=$!
+              for i in $(seq 1 120); do curl -sf 127.0.0.1:18080/health > /dev/null && break; sleep 2; done
+              SHUTTLE_EVAL_VARIANT=$variant SHUTTLE_EVAL_LABEL="$variant, guessing ahead $spec, round $round" \
+                SHUTTLE_EVAL_REPORT=$GITHUB_WORKSPACE/part.md \
+                ./gradlew -q testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
+              cat part.md >> model-test.md; echo >> model-test.md
+              grep -i -m3 'draft\|spec' server.log || true
+              kill $pid; wait $pid || true
+            done
+          done
+          cat model-test.md
 
       - name: Server log
         if: failure()
@@ -129,7 +114,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: speed-${{ matrix.variant }}-${{ matrix.spec }}
+          name: speed-same-machine
           path: |
             model-test.md
             server.log
