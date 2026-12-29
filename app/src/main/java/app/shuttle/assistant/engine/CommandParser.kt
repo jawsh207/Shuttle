@@ -423,6 +423,14 @@ object CommandParser {
         "(?:mon|tues|wednes|thurs|fri|satur|sun)day.*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\s+\\d.*|noon|midnight"
 
     /** A reminder, only when [whenText] really is a time ("remind me to call at the office" isn't). */
+    /** A repeating reminder ([Repeat]); `repeat` is only for these rules, so the model never sees it. */
+    private fun repeating(text: String, repeatText: String): ToolCall? {
+        val t = text.trim().trimEnd('.', ',').removePrefix("to ").trim()
+        val repeat = Repeat.parse(repeatText, java.time.LocalDateTime.now()) ?: return null
+        if (t.isEmpty()) return null
+        return ToolCall("set_reminder", mapOf("text" to t, "repeat" to repeat.encode()))
+    }
+
     private fun reminder(text: String, whenText: String): ToolCall? {
         val t = text.trim().trimEnd('.', ',').removePrefix("to ").trim()
         val w = whenText.trim().trimEnd('.', '?')
@@ -566,6 +574,11 @@ object CommandParser {
 
         // Reminders (before timers: "remind me in 5 minutes to stretch" has a message).
         val remind = "(?:(?:remind|ping|tell|nudge|poke|prompt|bug|alert|notify)\\s+me|give\\s+me\\s+a\\s+(?:heads\\s+up|nudge|shout|reminder)|let\\s+me\\s+know)"
+        // Repeating: "remind me every 4 hours to take my meds", "remind me to stretch every weekday at 3".
+        // Before the one-off rules, which would read "every day at 8" as "at 8".
+        val REPEAT = "(?:every|each)\\s+.+|daily(?:\\s+at\\s+.+)?|hourly|on\\s+(?:weekdays|weekends|\\w+days)(?:\\s+.+)?|(?:weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)(?:\\s+.+)?"
+        add(Rule("$remind\\s+($REPEAT)\\s+(?:to|about|that)\\s+(.+)", verbatim = true) { repeating(it.groupValues[2], it.groupValues[1]) })
+        add(Rule("$remind\\s+(?:to\\s+|about\\s+|that\\s+)(.+?)\\s+($REPEAT)", verbatim = true) { repeating(it.groupValues[1], it.groupValues[2]) })
         add(Rule("$remind\\s+(?:to\\s+|about\\s+|that\\s+)(.+?)\\s+($WHEN)", verbatim = true) { reminder(it.groupValues[1], it.groupValues[2]) })
         // When first: the shortest opening that's really a time ("tomorrow", "at 6", "in an hour").
         add(Rule("$remind\\s+(.+?)\\s+(?:to|about|that)\\s+(.+)", verbatim = true) { reminder(it.groupValues[2], it.groupValues[1]) })

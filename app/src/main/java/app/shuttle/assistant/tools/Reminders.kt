@@ -12,6 +12,7 @@ import android.text.format.DateFormat
 import app.shuttle.assistant.MainActivity
 import app.shuttle.assistant.R
 import app.shuttle.assistant.engine.Access
+import app.shuttle.assistant.engine.Repeat
 import app.shuttle.assistant.engine.ToolCall
 import app.shuttle.assistant.engine.ToolResult
 import app.shuttle.assistant.engine.When
@@ -29,6 +30,9 @@ import java.util.Date
  * [ReminderRestore] can set them again after a restart, which clears AlarmManager. Exact
  * timing uses USE_EXACT_ALARM, which Android grants at install; if it's ever missing, a
  * reminder may arrive a few minutes late instead.
+ *
+ * A repeating reminder ([Repeat], "every 4 hours", "every weekday at 7") is the same thing set
+ * again each time it goes off, until it's cancelled.
  */
 internal object Reminders {
 
@@ -41,7 +45,8 @@ internal object Reminders {
     private fun manage(context: Context, call: ToolCall): ToolResult {
         val now = System.currentTimeMillis()
         val all = saved(context).filter { it.at > now }.sortedBy { it.at }
-        fun whenOf(r: Saved) = describe(context, LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.at), ZoneId.systemDefault()))
+        fun whenOf(r: Saved) = describe(context, LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.at), ZoneId.systemDefault())) +
+            (r.repeat?.let { ", then ${it.describe { t -> clock(context, t) }}" } ?: "")
         if (call.arg("action") != "cancel") {
             if (all.isEmpty()) return ToolResult.Done("You have no reminders.")
             return ToolResult.Done(
@@ -61,14 +66,17 @@ internal object Reminders {
             alarms.cancel(intent(context, r.id, r.text))
             forget(context, r.id)
         }
+        val stopped = chosen.singleOrNull()?.repeat
         return ToolResult.Done(
-            if (chosen.size == 1) "Cancelled the reminder to ${chosen.first().text.replaceFirstChar { it.lowercase() }} (${whenOf(chosen.first())})."
+            if (stopped != null) "Stopped the reminder to ${chosen.first().text.replaceFirstChar { it.lowercase() }} (${stopped.describe { t -> clock(context, t) }})."
+            else if (chosen.size == 1) "Cancelled the reminder to ${chosen.first().text.replaceFirstChar { it.lowercase() }} (${whenOf(chosen.first())})."
             else "Cancelled ${chosen.size} reminders.",
         )
     }
 
     private fun set(context: Context, call: ToolCall): ToolResult {
         val text = call.arg("text") ?: return ToolResult.Failed("What should I remind you about?")
+        call.arg("repeat")?.let { return setRepeating(context, call, text, it) }
         val whenText = call.arg("when") ?: return ToolResult.Failed("When should I remind you?")
         val moment = When.parse(whenText, LocalDateTime.now()) ?: return ToolResult.Failed("I didn't catch when. Try \"at 6pm\" or \"in 20 minutes\".")
         if (!context.hasAccess(Access.NOTIFY)) return needs(Access.NOTIFY, call, "Reminders arrive as notifications.")
@@ -80,6 +88,24 @@ internal object Reminders {
         schedule(context, id, at, clean)
         return ToolResult.Done("I'll remind you to ${text.replaceFirstChar { it.lowercase() }.removeSuffix(".")} ${describe(context, moment.at)}.")
     }
+
+    private fun setRepeating(context: Context, call: ToolCall, text: String, encoded: String): ToolResult {
+        val repeat = Repeat.decode(encoded) ?: return ToolResult.Failed("I didn't catch how often.")
+        if (!context.hasAccess(Access.NOTIFY)) return needs(Access.NOTIFY, call, "Reminders arrive as notifications.")
+        val first = repeat.first(LocalDateTime.now())
+        val at = first.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        val clean = text.replaceFirstChar { it.uppercase() }
+        save(context, Saved(id, at, clean, repeat))
+        schedule(context, id, at, clean)
+        return ToolResult.Done(
+            "I'll remind you to ${text.replaceFirstChar { it.lowercase() }.removeSuffix(".")} ${repeat.describe { clock(context, it) }}, " +
+                "starting ${describe(context, first)}. Say \"cancel the reminder to ${text.replaceFirstChar { it.lowercase() }.removeSuffix(".")}\" to stop it.",
+        )
+    }
+
+    fun clock(context: Context, t: java.time.LocalTime): String =
+        DateFormat.getTimeFormat(context).format(Date.from(LocalDate.now().atTime(t).atZone(ZoneId.systemDefault()).toInstant()))
 
     /** "at 6:00 PM", "tomorrow at 9:00 AM", "on Friday at 3:00 PM", "on Dec 3 at 9:00 AM". */
     fun describe(context: Context, at: LocalDateTime): String {
@@ -96,7 +122,7 @@ internal object Reminders {
 
     // --- Scheduling and storage ----------------------------------------------------------------
 
-    data class Saved(val id: Int, val at: Long, val text: String)
+    data class Saved(val id: Int, val at: Long, val text: String, val repeat: Repeat? = null)
 
     private fun intent(context: Context, id: Int, text: String): PendingIntent =
         PendingIntent.getBroadcast(
@@ -117,12 +143,30 @@ internal object Reminders {
     fun saved(context: Context): List<Saved> = prefs(context).all.mapNotNull { (key, value) ->
         val line = value as? String ?: return@mapNotNull null
         val at = line.substringBefore('\t').toLongOrNull() ?: return@mapNotNull null
-        key.toIntOrNull()?.let { Saved(it, at, line.substringAfter('\t')) }
+        key.toIntOrNull()?.let { id -> Saved(id, at, line.substringAfter('\t'), prefs(context).getString("$id.repeat", null)?.let(Repeat::decode)) }
     }
 
-    private fun save(context: Context, r: Saved) = prefs(context).edit().putString(r.id.toString(), "${r.at}\t${r.text}").apply()
+    // How it repeats is kept under its own key ("123.repeat"), so reminders saved before
+    // repeats existed read the same as ever.
+    private fun save(context: Context, r: Saved) = prefs(context).edit().putString(r.id.toString(), "${r.at}\t${r.text}").apply {
+        if (r.repeat != null) putString("${r.id}.repeat", r.repeat.encode()) else remove("${r.id}.repeat")
+    }.apply()
 
-    fun forget(context: Context, id: Int) = prefs(context).edit().remove(id.toString()).apply()
+    fun forget(context: Context, id: Int) = prefs(context).edit().remove(id.toString()).remove("$id.repeat").apply()
+
+    /**
+     * A reminder went off (or came due while the phone was off): a repeating one is set again
+     * for its next time, any other is forgotten.
+     */
+    fun done(context: Context, id: Int) {
+        val r = saved(context).firstOrNull { it.id == id }
+        val repeat = r?.repeat ?: return forget(context, id)
+        val zone = ZoneId.systemDefault()
+        val previous = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.at), zone)
+        val next = repeat.next(previous, LocalDateTime.now()).atZone(zone).toInstant().toEpochMilli()
+        save(context, r.copy(at = next))
+        schedule(context, id, next, r.text)
+    }
 
     /** Shows a due reminder as a notification; tapping it opens Shuttle. */
     fun show(context: Context, id: Int, text: String) {
@@ -146,12 +190,12 @@ internal object Reminders {
     }
 }
 
-/** A reminder is due: show it and forget it. */
+/** A reminder is due: show it, then forget it or set its next time. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("id", 0)
         Reminders.show(context, id, intent.getStringExtra("text") ?: "Reminder")
-        Reminders.forget(context, id)
+        Reminders.done(context, id)
     }
 }
 
@@ -168,7 +212,7 @@ class ReminderRestore : BroadcastReceiver() {
         for (r in Reminders.saved(context)) {
             if (r.at <= now) {
                 Reminders.show(context, r.id, r.text)
-                Reminders.forget(context, r.id)
+                Reminders.done(context, r.id)
             } else {
                 Reminders.schedule(context, r.id, r.at, r.text)
             }

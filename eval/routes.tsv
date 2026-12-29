@@ -97,8 +97,13 @@ I had a double espresso, set a timer for 20 minutes	run set_timer
 set a timer for 5 minutes, the kids ate already	run set_timer
 I'm tired please turn airplane mode on	run airplane_mode
 I'm tired so can you turn on the flashlight	run flashlight
-# Repeating reminders aren't something Shuttle can set yet; the model answers, and nobody gets Poison Control.
-remind me every 4 hours to take my meds	model think
+remind me every 4 hours to take my meds	run set_reminder
+remind me to take my vitamins every morning	run set_reminder
+remind me to stretch every weekday at 3pm	run set_reminder
+remind me on mondays and thursdays at 6pm to take out the trash	run set_reminder
+remind me to water the plants every other day	run set_reminder
+remind me to call mom on friday	run set_reminder
+# "Two pills a day" has no times to set, so the model works out what to do.
 remind me to take two pills a day	model think
 
 # --- Instant answers and small talk

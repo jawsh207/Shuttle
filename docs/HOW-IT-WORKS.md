@@ -351,7 +351,10 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
 - **Reminders** (`tools/Reminders.kt`): Shuttle's own notifications, set with AlarmManager
   for the time said (`engine/When.kt` reads "at 6", "tomorrow at 9", "Friday", "in 20
   minutes"). They're kept in private storage and set again after a restart or update. "Remind
-  me in 5 minutes" with nothing to remind still starts a timer.
+  me in 5 minutes" with nothing to remind still starts a timer. Repeating ones ("every 4
+  hours", "every weekday at 7", "on Mondays and Thursdays at 6pm", `engine/Repeat.kt`) are set
+  again for their next time each time they go off, skipping any missed while the phone was off,
+  until cancelled. Only the quick rules set repeats; the model's tool list leaves them out.
 - **Calendar** (`tools/CalendarTools.kt`): reading lists the day's (or week's) events from
   every calendar shown on the phone. Adding opens the calendar app's own new-event screen,
   filled in, for the user to save; Shuttle never writes to a calendar.
@@ -520,6 +523,7 @@ timers are created in your own clock app, which rings them.
 | `engine/Routines.kt` | Matching a routine's phrase; its lines as commands |
 | `search/PageText.kt` | The readable text of a page, and the parts of a search result's page that fit the question |
 | `engine/When.kt` | Days and times as said, for reminders and events |
+| `engine/Repeat.kt` | How a reminder repeats: every few hours, every day, weekdays or certain days |
 | `engine/InstantAnswers.kt` | Arithmetic, unit conversions, time elsewhere |
 | `engine/Weather.kt` | National Weather Service and MET Norway answers; the weather report |
 | `engine/Places.kt` | Finding a named place in the offline place list |
