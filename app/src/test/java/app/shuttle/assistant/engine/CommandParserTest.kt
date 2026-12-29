@@ -641,4 +641,16 @@ class CommandParserTest {
         assertEquals("airplane_mode", CommandParser.parseAll("I'm tired please turn airplane mode on").single().name)
         assertTrue(CommandParser.parseAll("I think we should call mom").isEmpty())
     }
+
+    @Test
+    fun repeatingReminders() {
+        fun repeat(said: String) = CommandParser.parse(said)?.args?.get("repeat")?.let(Repeat::decode)
+        assertEquals(240L, repeat("remind me every 4 hours to take my meds")?.everyMinutes)
+        val night = CommandParser.parse("remind me every 2 hours to stand up even at night")!!
+        assertEquals("stand up", night.args["text"])
+        assertEquals(true, Repeat.decode(night.args.getValue("repeat"))?.allNight)
+        assertEquals(2, repeat("remind me to take two pills a day")?.times?.size)
+        assertEquals(8, repeat("remind me to drink 8 glasses of water a day")?.times?.size)
+        assertEquals("on friday", CommandParser.parse("remind me to call mom on friday")?.args?.get("when"))
+    }
 }

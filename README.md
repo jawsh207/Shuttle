@@ -53,7 +53,7 @@ nothing is sent anywhere.
 | Calls | "who called?", "any missed calls?", "show my recent calls", "call them back" |
 | Memory | "remember my wife's name is Sam" (then "text my wife…"), "what do you remember?", "forget my gym code" |
 | Routines | your own phrases, set up in Settings › Routines ("good night" → Do Not Disturb on, brightness 10%, alarm at 7) |
-| Reminders | "remind me to call Mom at 6", "remind me tomorrow to take out the trash", "remind me in 20 minutes to check the oven", "remind me every 4 hours to take my meds", "remind me to stretch every weekday at 3pm" |
+| Reminders | "remind me to call Mom at 6", "remind me tomorrow to take out the trash", "remind me in 20 minutes to check the oven", "remind me every 4 hours to take my meds", "remind me to take my medicine twice a day", "remind me to stretch every weekday at 3pm" |
 | Calendar | "what's on my calendar today?", "what do I have Friday?", "am I free next Monday?", "add dentist to my calendar Friday at 3" |
 | Messages | "read my notifications", "any new messages?", "what did Sam say?", "reply to Sam saying on my way" |
 | Weather | "what's the weather?", "weather in Paris tomorrow", "is it going to rain?", "forecast this week" |
@@ -268,7 +268,10 @@ that). Needs the downloaded model.
   it needs the Network permission on GrapheneOS.
 - **Reminders** are Shuttle's own notifications (asked for the first time), on time even if
   the phone is asleep, and set again after a restart. Repeating ones ("every 4 hours", "every
-  weekday at 7") keep going until you cancel them ("cancel the reminder to take my meds").
+  weekday at 7", "twice a day", "two pills a day", "morning and night") keep going until you
+  cancel them ("cancel the reminder to take my meds"). "Twice a day" means 9 AM and 9 PM unless
+  you say times ("at 8 and 8"). Ones every few hours stay quiet from 10 PM to 7 AM unless you
+  say "even at night".
 - **Calendar**: reading needs the Calendar permission and covers every calendar shown on the
   phone (local, DAVx⁵ and so on). Adding an event opens your calendar app's new-event screen,
   filled in, for you to save; Shuttle never writes to a calendar itself.

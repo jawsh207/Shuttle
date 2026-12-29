@@ -354,7 +354,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   me in 5 minutes" with nothing to remind still starts a timer. Repeating ones ("every 4
   hours", "every weekday at 7", "on Mondays and Thursdays at 6pm", `engine/Repeat.kt`) are set
   again for their next time each time they go off, skipping any missed while the phone was off,
-  until cancelled. Only the quick rules set repeats; the model's tool list leaves them out.
+  until cancelled. Rough amounts become set times: "twice a day" is 9 AM and 9 PM, "three times
+  a day" 8 AM, 2 PM and 8 PM (up to eight a day), "morning and night" 9 AM and 8 PM, "two pills a
+  day" twice a day, and "at 8 and 8" 8 AM and 8 PM. Ones every few minutes or hours keep quiet
+  hours: none between 10 PM and 7 AM, the one that would fall there comes at 7 AM and the beat
+  carries on from it, unless "even at night" is said; times the user named are kept as said.
+  Only the quick rules set repeats; the model's tool list leaves them out.
 - **Calendar** (`tools/CalendarTools.kt`): reading lists the day's (or week's) events from
   every calendar shown on the phone. Adding opens the calendar app's own new-event screen,
   filled in, for the user to save; Shuttle never writes to a calendar.

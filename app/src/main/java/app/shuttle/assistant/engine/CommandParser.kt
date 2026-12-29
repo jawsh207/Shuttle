@@ -425,8 +425,9 @@ object CommandParser {
     /** A reminder, only when [whenText] really is a time ("remind me to call at the office" isn't). */
     /** A repeating reminder ([Repeat]); `repeat` is only for these rules, so the model never sees it. */
     private fun repeating(text: String, repeatText: String): ToolCall? {
-        val t = text.trim().trimEnd('.', ',').removePrefix("to ").trim()
-        val repeat = Repeat.parse(repeatText, java.time.LocalDateTime.now()) ?: return null
+        val (said, allNight) = Repeat.splitAllNight(text.trim().trimEnd('.', ','))
+        val t = said.removePrefix("to ").trim()
+        val repeat = Repeat.parse(if (allNight) "$repeatText even at night" else repeatText, java.time.LocalDateTime.now()) ?: return null
         if (t.isEmpty()) return null
         return ToolCall("set_reminder", mapOf("text" to t, "repeat" to repeat.encode()))
     }
@@ -576,7 +577,14 @@ object CommandParser {
         val remind = "(?:(?:remind|ping|tell|nudge|poke|prompt|bug|alert|notify)\\s+me|give\\s+me\\s+a\\s+(?:heads\\s+up|nudge|shout|reminder)|let\\s+me\\s+know)"
         // Repeating: "remind me every 4 hours to take my meds", "remind me to stretch every weekday at 3".
         // Before the one-off rules, which would read "every day at 8" as "at 8".
-        val REPEAT = "(?:every|each)\\s+.+|daily(?:\\s+at\\s+.+)?|hourly|on\\s+(?:weekdays|weekends|\\w+days)(?:\\s+.+)?|(?:weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)(?:\\s+.+)?"
+        val TIMES = "(?:once|twice|thrice|(?:one|two|three|four|five|six|seven|eight|\\d+)\\s+times)"
+        val REPEAT = "(?:every|each)\\s+.+|daily(?:\\s+at\\s+.+)?|hourly(?:\\s+.+)?|$TIMES\\s+(?:(?:a|per|each)\\s+day|daily)(?:\\s+.+)?|" +
+            "(?:morning|afternoon|evening|night)\\s+and\\s+(?:morning|afternoon|evening|night)|"+
+            "on\\s+(?:weekdays|weekends|\\w+days)(?:\\s+.+)?|(?:weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)(?:\\s+.+)?"
+        // "Remind me to take two pills a day": the count is how many times; the words stay as said.
+        add(Rule("$remind\\s+(?:to\\s+)?((?:take|give|have|use|do|drink|eat)\\s+(?:.+?\\s+)?(one|two|three|four|five|six|seven|eight|\\d+)\\s+(?:pills?|tablets?|capsules?|doses?|drops?|puffs?|spoonfuls?|shots?|glasses\\s+of\\s+\\w+)(?:\\s+.+?)?\\s+(?:a|per|each)\\s+day)", verbatim = true) { m ->
+            repeating(m.groupValues[1].replace(Regex("\\s+(?:a|per|each)\\s+day$", IC), ""), "${m.groupValues[2]} times a day")
+        })
         add(Rule("$remind\\s+($REPEAT)\\s+(?:to|about|that)\\s+(.+)", verbatim = true) { repeating(it.groupValues[2], it.groupValues[1]) })
         add(Rule("$remind\\s+(?:to\\s+|about\\s+|that\\s+)(.+?)\\s+($REPEAT)", verbatim = true) { repeating(it.groupValues[1], it.groupValues[2]) })
         add(Rule("$remind\\s+(?:to\\s+|about\\s+|that\\s+)(.+?)\\s+($WHEN)", verbatim = true) { reminder(it.groupValues[1], it.groupValues[2]) })

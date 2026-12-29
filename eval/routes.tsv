@@ -103,8 +103,15 @@ remind me to stretch every weekday at 3pm	run set_reminder
 remind me on mondays and thursdays at 6pm to take out the trash	run set_reminder
 remind me to water the plants every other day	run set_reminder
 remind me to call mom on friday	run set_reminder
-# "Two pills a day" has no times to set, so the model works out what to do.
-remind me to take two pills a day	model think
+remind me to take two pills a day	run set_reminder
+remind me to take my medicine twice a day	run set_reminder
+remind me three times a day to drink water	run set_reminder
+remind me to brush my teeth morning and night	run set_reminder
+remind me every 2 hours to stand up even at night	run set_reminder
+remind me to take my pills every day at 8 and 8	run set_reminder
+remind me to drink 8 glasses of water a day	run set_reminder
+# Not a schedule: left to the model.
+how many pills a day is too many	model
 
 # --- Instant answers and small talk
 what time is it in tokyo	instant
