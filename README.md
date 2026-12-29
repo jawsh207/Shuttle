@@ -49,7 +49,7 @@ nothing is sent anywhere.
 | Calls and texts | "call Mom", "dial 555 123 4567", "text Sam saying I'm running late" |
 | Clock | "set an alarm for 7:30", "wake me up at quarter to 7", "I have to be up by 6", "timer 10 minutes", "remind me in 5 minutes" |
 | Music | "play Radiohead", "play Karma Police by Radiohead", "play the album OK Computer", "play my running playlist on Spotify", "play some jazz" |
-| Alarms, timers and reminders | "when is my next alarm?", "cancel my 7am alarm", "cancel tomorrow's alarm", "how long is left on my timer?", "what reminders do I have?", "cancel the reminder to call Mom" |
+| Alarms, timers and reminders | "when is my next alarm?", "cancel my 7am alarm", "cancel tomorrow's alarm", "how long is left on my timer?", "what reminders do I have?", "cancel the reminder to call Mom", "delete the dentist reminder", "snooze" |
 | Calls | "who called?", "any missed calls?", "show my recent calls", "call them back" |
 | Memory | "remember my wife's name is Sam" (then "text my wife…"), "what do you remember?", "forget my gym code" |
 | Routines | your own phrases, set up in Settings › Routines ("good night" → Do Not Disturb on, brightness 10%, alarm at 7) |
@@ -238,8 +238,11 @@ that). Needs the downloaded model.
   and plays it; name the app to choose one ("…on Spotify"). Players that don't support the
   request can only be paused, resumed and skipped.
 - **Alarms** belong to your clock app, which doesn't share its list: Shuttle can tell when
-  the next one rings, show them, and ask the clock app to turn one off (it may ask you to
-  confirm).
+  the next one rings, show them, snooze the one that's ringing, and ask the clock app to turn
+  one off (it may ask you to confirm). Android doesn't let apps turn every alarm off at once,
+  so "delete all my alarms" opens the list for you.
+- **Do Not Disturb for a while:** "do not disturb for an hour" or "until 3" turns it on and
+  sets a reminder to turn it off, because Android doesn't let apps set how long it lasts.
 - **Timers:** Shuttle knows how long is left on timers it started. Android gives apps no way
   to stop a running timer, so "cancel the timer" opens the clock's timers for you to tap.
 - **Call history** needs the Call logs permission. "Call them back" calls the last person who

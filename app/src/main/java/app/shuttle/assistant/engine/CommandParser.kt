@@ -74,10 +74,19 @@ object CommandParser {
             }
         }
         parse(input)?.let { return listOf(it) }
+        dndFor(normalize(input))?.let { return it }
+        // "I'm tired please turn airplane mode on": a remark, then the request, with no comma.
+        Regex("^(.+?)\\s+(?:so\\s+|and\\s+)?(?:please|can\\s+you|could\\s+you|would\\s+you)\\s+(.+)$", IC).matchEntire(normalize(input))?.let { m ->
+            if (remark.containsMatchIn(m.groupValues[1]) && parse(m.groupValues[1]) == null) parse(m.groupValues[2])?.let { return listOf(it) }
+        }
         if (parts.size < 2 || parts.size > 4) return emptyList()
         // "It's way too bright in here, make the screen dark": a remark, then the request.
         if (parts.size == 2 && remark.containsMatchIn(parts[0]) && parse(parts[0]) == null) {
-            return parse(parts[1])?.let { listOf(it) } ?: emptyList()
+            parse(parts[1])?.let { return listOf(it) }
+        }
+        // "Set a timer for 5 minutes, the kids ate already": the request, then a remark.
+        if (parts.size == 2 && remark.containsMatchIn(parts[1]) && parse(parts[1]) == null) {
+            parse(parts[0])?.let { return listOf(it) }
         }
         val calls = mutableListOf<ToolCall>()
         for (part in parts) {
@@ -91,7 +100,24 @@ object CommandParser {
 
     private val askToBeTold = Regex("(?:please\\s+)?(?:let\\s+me\\s+know|remind\\s+me|tell\\s+me|ping\\s+me|alert\\s+me|give\\s+me\\s+a\\s+heads\\s+up)", IC)
 
-    private val remark = Regex("^(?:it's|its|it\\s+is|i'm|im|i\\s+am|my|this|that's|ugh|wow|man|ok|okay|alright|thanks|so)\\b", IC)
+    // Something said before (or after) the request, about the speaker or what's around them.
+    private val remark = Regex(
+        "^(?:it's|its|it\\s+is|i'm|im|i\\s+am|i\\s+had|i've|i\\s+have|i\\s+just|i\\s+was|i\\s+feel|i\\s+think|we're|we\\s+are|we\\s+had|we've|" +
+            "my|our|the|this|that's|there's|there\\s+is|he's|she's|they're|ugh|wow|man|ok|okay|alright|thanks|so)\\b",
+        IC,
+    )
+
+    /**
+     * "Do not disturb for an hour", "DND until 3": Android lets an app turn Do Not Disturb on but
+     * not for a while, so it's turned on with a reminder to turn it off.
+     */
+    private fun dndFor(s: String): List<ToolCall>? {
+        val m = Regex("^(?:(?:turn\\s+on|put\\s+on|switch\\s+on|enable|start|set)\\s+)?(?:do\\s+not\\s+disturb|dnd)(?:\\s+mode)?(?:\\s+on)?\\s+(?:for\\s+(.+)|until\\s+(.+)|till\\s+(.+))$", IC)
+            .matchEntire(s) ?: return null
+        val `when` = m.groupValues[1].takeIf { it.isNotBlank() }?.let { "in $it" } ?: "at ${m.groupValues[2].ifBlank { m.groupValues[3] }}"
+        val reminder = reminder("turn off Do Not Disturb", `when`) ?: return null
+        return listOf(switchCall("do_not_disturb", "on"), reminder)
+    }
 
     private fun borrowVerb(previous: ToolCall, part: String): ToolCall? {
         previous.args["state"]?.let { state ->
@@ -483,6 +509,24 @@ object CommandParser {
             if (Regex("tomorrow(?:\\s+morning)?(?:'s)?", IC).matches(time)) alarmsCall("cancel")?.with("day", "tomorrow")
             else if (time.isBlank()) alarmsCall("cancel") else alarmsCall("cancel", time.removePrefix("the "))
         })
+        // "The alarm I've got in the morning": the next one, if it's tomorrow's (the clock tool checks).
+        add(Rule("(?:cancel|delete|remove|turn\\s+off|disable|kill|scrap|skip|switch\\s+off|get\\s+rid\\s+of)\\s+$my(?:morning\\s+alarm|alarm\\s+(?:(?:i've|i\\s+have|i'd)\\s+(?:got\\s+|set\\s+)?|i\\s+set\\s+|that's\\s+set\\s+|set\\s+)?(?:for\\s+|in\\s+)?(?:the|tomorrow)\\s+morning)") {
+            alarmsCall("cancel")?.with("day", "tomorrow")
+        })
+        add(Rule("(?:kill|scrap|switch\\s+off|get\\s+rid\\s+of)\\s+$my(?:next\\s+)?(?:(.+?)\\s+)?alarm(?:\\s+(?:for|at)\\s+(.+))?") { m ->
+            val time = m.groupValues[1].ifBlank { m.groupValues[2] }
+            if (Regex("tomorrow(?:\\s+morning)?(?:'s)?", IC).matches(time)) alarmsCall("cancel")?.with("day", "tomorrow")
+            else if (time.isBlank()) alarmsCall("cancel") else alarmsCall("cancel", time.removePrefix("the "))
+        })
+        // Android has no way for an app to turn every alarm off, so they're shown with a note
+        // (`all` is only for these rules: the model's tool list doesn't offer it).
+        add(Rule("(?:cancel|delete|remove|turn\\s+off|disable|clear|kill|scrap|switch\\s+off|get\\s+rid\\s+of)\\s+(?:all\\s+(?:of\\s+)?)?(?:my\\s+|the\\s+)?alarms") {
+            ToolCall("alarms", mapOf("action" to "show", "all" to "true"))
+        })
+        // Snoozing the alarm that's ringing (also only for these rules).
+        add(Rule("snooze(?:\\s+(?:it|that|this|$my\\s*alarm))?(?:\\s+(?:for\\s+)?(\\d+)\\s*(?:more\\s+)?(?:minutes?|mins?))?") { m ->
+            ToolCall("alarms", buildMap { put("action", "snooze"); m.groupValues[1].takeIf { it.isNotBlank() }?.let { put("minutes", it) } })
+        })
         add(Rule("(?:how\\s+(?:much|long)\\s+(?:time\\s+)?(?:is\\s+)?(?:left|remaining)(?:\\s+on\\s+(?:my|the)\\s+timer)?|how\\s+long\\s+until\\s+(?:my|the)\\s+timer(?:\\s+(?:goes\\s+off|ends|is\\s+done|rings))?|(?:check|what's|whats|what\\s+is)\\s+(?:on\\s+)?$my\\s*timers?|time\\s+left(?:\\s+on\\s+(?:my|the)\\s+timer)?)") { ToolCall("timers", mapOf("action" to "check")) })
         // "How much longer on the timer", "how long has my egg timer got left", "is the timer nearly done".
         val timer = "(?:(?:my|the|that)\\s+)?(?:[\\w-]+\\s+){0,2}?timer"
@@ -496,7 +540,12 @@ object CommandParser {
         add(Rule("(?:cancel|stop|delete|remove|end|clear|turn\\s+off|dismiss|kill)\\s+(?:my\\s+|the\\s+|that\\s+|this\\s+|our\\s+)?(?:all\\s+(?:my\\s+|the\\s+)?)?(?:\\w+\\s+)?timers?") { ToolCall("timers", mapOf("action" to "cancel")) })
         add(Rule("(?:what|which)\\s+reminders\\s+(?:do\\s+i\\s+have|are\\s+set)|(?:show|list|read|check|what\\s+are)\\s+(?:me\\s+)?$my\\s*reminders|(?:my|any)\\s+reminders|do\\s+i\\s+have\\s+any\\s+reminders") { ToolCall("reminders", mapOf("action" to "list")) })
         add(Rule("(?:cancel|delete|remove|clear)\\s+(?:all\\s+)?(?:of\\s+)?$my\\s*reminders", verbatim = true) { ToolCall("reminders", mapOf("action" to "cancel", "which" to "all")) })
-        add(Rule("(?:cancel|delete|remove|clear|forget)\\s+(?:my\\s+|the\\s+)?reminder\\s+(?:to\\s+|about\\s+|for\\s+)?(.+)", verbatim = true) { m ->
+        val dropVerbs = "cancel|delete|remove|clear|forget|scrap|kill|drop|get\\s+rid\\s+of|ditch"
+        add(Rule("(?:$dropVerbs)\\s+(?:my\\s+|the\\s+)?reminder\\s+(?:to\\s+|about\\s+|for\\s+)?(.+)", verbatim = true) { m ->
+            ToolCall("reminders", mapOf("action" to "cancel", "which" to m.groupValues[1].trim().removePrefix("the ").removePrefix("my ")))
+        })
+        // "Delete the dentist reminder".
+        add(Rule("(?:$dropVerbs)\\s+(?!(?:my\\s+|the\\s+)?(?:last|latest|next)\\s+reminder)(?:my\\s+|the\\s+)?(.+?)\\s+reminder", verbatim = true) { m ->
             ToolCall("reminders", mapOf("action" to "cancel", "which" to m.groupValues[1].trim()))
         })
         add(Rule("(?:cancel|delete|remove|clear)\\s+(?:my\\s+|the\\s+)?(?:last\\s+|latest\\s+|next\\s+)?reminder") { ToolCall("reminders", mapOf("action" to "cancel", "which" to "next")) })
@@ -564,6 +613,7 @@ object CommandParser {
         add(Rule("what\\s+did\\s+i\\s+miss") { read(it) })
         add(Rule("(?:did|has|have)\\s+(?:anyone|anybody|someone|somebody)\\s+(?:text(?:ed)?|messaged?|writ(?:e|ten)(?:\\s+to)?|wrote(?:\\s+to)?)(?:\\s+me)?(?:\\s+(?:today|yet|back|recently|lately))?") { read(it) })
         add(Rule("what\\s+did\\s+(.+?)\\s+(?:say|send|text|write|message)(?:\\s+me)?") { m -> ToolCall("read_notifications", mapOf("from" to person(m.groupValues[1]))) })
+        add(Rule("(?:read|show|what(?:'s|\\s+is|\\s+was))\\s+(?:me\\s+)?(?:my\\s+|the\\s+)?(?:last|latest|newest|most\\s+recent)\\s+(?:texts?|messages?|sms)") { ToolCall("read_notifications", emptyMap()) })
         add(Rule("read\\s+(.+?)'s\\s+(?:messages?|texts?)") { m -> ToolCall("read_notifications", mapOf("from" to person(m.groupValues[1]))) })
         val say = "(?:saying|with|that|and say|and tell (?:him|her|them))"
         add(Rule("(?:reply|respond|answer|write back)\\s+(?:to\\s+)?(?:him|her|them|that|it)\\s+(?:$say\\s+)?(.+)", verbatim = true) { m ->
@@ -676,6 +726,8 @@ object CommandParser {
         addAll(switchRules("auto_rotate", ALIASES.getValue("auto_rotate")))
         addAll(switchRules("auto_brightness", ALIASES.getValue("auto_brightness")))
         add(Rule("(?:put|set|switch)\\s+(?:my\\s+|the\\s+)?(?:phone|it)\\s+(?:in|into|on|to)\\s+(?:airplane|aeroplane|flight)\\s+mode") { switchCall("airplane_mode", "on") })
+        // Said alone: Android only lets Shuttle open its settings anyway.
+        add(Rule("(?:airplane|aeroplane|flight)\\s+mode") { switchCall("airplane_mode", "toggle") })
         add(Rule("(?:take|get)\\s+(?:my\\s+|the\\s+)?(?:phone|it)\\s+(?:off|out of)\\s+(?:airplane|aeroplane|flight)\\s+mode") { switchCall("airplane_mode", "off") })
         add(Rule("(?:i need|give me|i could use)\\s+(?:some\\s+|a\\s+)?light|(?:i\\s+)?can't see(?:\\s+anything)?\\s+in\\s+the\\s+dark") { switchCall("flashlight", "on") })
         // Quick Settings tiles: any tile named as a tile, then the ones known by name.

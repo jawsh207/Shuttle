@@ -70,8 +70,20 @@ internal object Clock {
      * the 7:00 alarm" requests.
      */
     private fun alarms(context: Context, call: ToolCall): ToolResult = when (call.arg("action")) {
-        "show" -> if (context.launch(Intent(AlarmClock.ACTION_SHOW_ALARMS))) ToolResult.Done("Here are your alarms.", closePanel = true)
-        else ToolResult.Failed("No clock app can show alarms.")
+        // "all" comes only from the quick rules ("delete all my alarms"): Android gives apps no way to do that.
+        "show" -> if (context.launch(Intent(AlarmClock.ACTION_SHOW_ALARMS))) {
+            ToolResult.Done(
+                if (call.arg("all") == "true") "Android doesn't let apps turn off every alarm at once, so here they are to switch off." else "Here are your alarms.",
+                closePanel = true,
+            )
+        } else ToolResult.Failed("No clock app can show alarms.")
+        // Only from the quick rules too: snoozes the alarm that's ringing, in any clock app that takes it.
+        "snooze" -> {
+            val intent = Intent(AlarmClock.ACTION_SNOOZE_ALARM)
+            call.arg("minutes")?.toIntOrNull()?.let { intent.putExtra(AlarmClock.EXTRA_ALARM_SNOOZE_DURATION, it) }
+            if (context.launch(intent)) ToolResult.Done("Snoozed.", closePanel = true)
+            else ToolResult.Failed("Your clock app can't snooze alarms for me.")
+        }
         // "Tomorrow's alarm" can only mean the next one, and only if it really is tomorrow's:
         // otherwise this would turn off one set for tonight.
         "cancel" -> if (call.arg("day") == "tomorrow" && call.arg("hour") == null && !nextIsTomorrows(context)) {

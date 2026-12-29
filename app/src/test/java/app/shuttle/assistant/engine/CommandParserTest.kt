@@ -617,4 +617,28 @@ class CommandParserTest {
         assertTrue(!Quantities.isTomorrows(night.withHour(23), night.withHour(14)))
         assertTrue(!Quantities.isTomorrows(night.plusDays(2), night))
     }
+
+    @Test
+    fun cancellingOneAlarmOrReminder() {
+        assertEquals("tomorrow", CommandParser.parse("kill the alarm I've got in the morning")?.args?.get("day"))
+        assertEquals("dentist", CommandParser.parse("delete the dentist reminder")?.args?.get("which"))
+        assertEquals("dentist", CommandParser.parse("scrap the reminder about the dentist")?.args?.get("which"))
+        assertEquals("next", CommandParser.parse("delete the last reminder")?.args?.get("which"))
+    }
+
+    @Test
+    fun doNotDisturbForAWhile() {
+        val calls = CommandParser.parseAll("do not disturb for an hour")
+        assertEquals(listOf("do_not_disturb", "set_reminder"), calls.map { it.name })
+        assertEquals("in an hour", calls[1].args["when"])
+        assertEquals("at 3", CommandParser.parseAll("dnd until 3")[1].args["when"])
+    }
+
+    @Test
+    fun aRemarkBeforeOrAfterTheRequest() {
+        assertEquals("set_timer", CommandParser.parseAll("I had a double espresso, set a timer for 20 minutes").single().name)
+        assertEquals("set_timer", CommandParser.parseAll("set a timer for 5 minutes, the kids ate already").single().name)
+        assertEquals("airplane_mode", CommandParser.parseAll("I'm tired please turn airplane mode on").single().name)
+        assertTrue(CommandParser.parseAll("I think we should call mom").isEmpty())
+    }
 }

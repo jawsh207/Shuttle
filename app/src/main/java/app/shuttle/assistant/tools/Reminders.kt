@@ -161,6 +161,9 @@ class ReminderReceiver : BroadcastReceiver() {
  */
 class ReminderRestore : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // The receiver has to be exported for the system to reach it, so any app could send it
+        // something: only the system's own two broadcasts count.
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val now = System.currentTimeMillis()
         for (r in Reminders.saved(context)) {
             if (r.at <= now) {

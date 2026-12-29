@@ -106,8 +106,12 @@ object LocalModel {
     /** Stops the reply being written straight away, even while it's still reading. */
     fun cancel() {
         cancelled = true
-        handle.takeIf { it != 0L }?.let { LlamaEngine.nativeCancel(it) }
+        // Under the lock: Stop pressed just as the worker unloads the model would otherwise
+        // reach into memory nativeFree had just released.
+        synchronized(handleLock) { handle.takeIf { it != 0L }?.let { LlamaEngine.nativeCancel(it) } }
     }
+
+    private val handleLock = Any()
 
     /**
      * Loads the model and gets the shared prompt start ready in the background: restored from
@@ -350,8 +354,10 @@ object LocalModel {
 
     /** On the worker thread. */
     private fun release() {
-        if (handle != 0L) LlamaEngine.nativeFree(handle)
-        handle = 0L
+        synchronized(handleLock) {
+            if (handle != 0L) LlamaEngine.nativeFree(handle)
+            handle = 0L
+        }
         loadedPath = null
     }
 

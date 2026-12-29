@@ -74,8 +74,9 @@ settings, where Android keeps the "Voice input" choice.
    screen is too dark". Message text is read exactly as said, so a text ending in "thanks" or
    "now" keeps it. A sentence with several commands ("turn off wifi and bluetooth") is split
    into one each, with the verb carried over; if any part isn't understood, nothing runs,
-   except a remark before the request ("it's way too bright in here, make the screen dark"),
-   which is skipped. Situations that mean a setting are understood too: "I'm about to board
+   except a remark before or after the request ("it's way too bright in here, make the screen
+   dark", "I'm tired please turn airplane mode on", "set a timer for 5 minutes, the kids ate
+   already"), which is skipped. Situations that mean a setting are understood too: "I'm about to board
    my flight" (airplane mode), "share my internet with my laptop" (hotspot), "stop the screen
    spinning" (auto-rotate), "I'm in a library" (silent), "time my eggs for 7 minutes". Most
    of these came from the model test, where the model gave advice instead of acting.
@@ -380,8 +381,13 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   are kept with their end time (`TimerLog`) to say what's left; a running timer can't be
   stopped by an app, so cancelling opens the clock's timers. Reminders (Shuttle's own) can be
   listed and cancelled (`tools/Reminders.kt`). "Cancel tomorrow's
-  alarm" turns off the next alarm only if it really is tomorrow's; otherwise it's left on and
-  the clock app's list opens.
+  alarm" (or "the alarm I've got in the morning") turns off the next alarm only if it really is
+  tomorrow's; otherwise it's left on and the clock app's list opens. "Snooze" snoozes a ringing
+  alarm in any clock app that takes the request. Android has no way for an app to turn every
+  alarm off, so "delete all my alarms" opens the list and says so. Snoozing and "all" are only
+  for the quick rules: the model's tool list leaves them out, so its instructions, and how it
+  was measured, stay the same. Do Not Disturb can't be turned on for a while by an app, so "do
+  not disturb for an hour" turns it on and sets a reminder to turn it off.
 - **Call history** (`tools/CallHistory.kt`): missed and recent calls from the call log; "call
   them back" hands the last caller's number to the call tool, which confirms first.
 - **Memory** (`engine/Memory.kt`, `tools/MemoryTools.kt`): facts the user asked to remember,
