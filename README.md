@@ -51,7 +51,7 @@ nothing is sent anywhere.
 | Music | "play Radiohead", "play Karma Police by Radiohead", "play the album OK Computer", "play my running playlist on Spotify", "play some jazz" |
 | Alarms, timers and reminders | "when is my next alarm?", "cancel my 7am alarm", "cancel tomorrow's alarm", "how long is left on my timer?", "what reminders do I have?", "cancel the reminder to call Mom", "delete the dentist reminder", "snooze" |
 | Calls | "who called?", "any missed calls?", "show my recent calls", "call them back" |
-| Memory | "remember my wife's name is Sam" (then "text my wife…"), "what do you remember?", "forget my gym code" |
+| Memory | "remember my wife's name is Sam" (then "text my wife…"), "what do you remember?", "where did I park?", "forget my gym code" |
 | Routines | your own phrases, set up in Settings › Routines ("good night" → Do Not Disturb on, brightness 10%, alarm at 7) |
 | Reminders | "remind me to call Mom at 6", "remind me tomorrow to take out the trash", "remind me in 20 minutes to check the oven", "remind me every 4 hours to take my meds", "remind me to take my medicine twice a day", "remind me to stretch every weekday at 3pm" |
 | Calendar | "what's on my calendar today?", "what do I have Friday?", "am I free next Monday?", "add dentist to my calendar Friday at 3" |

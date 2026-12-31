@@ -3,24 +3,29 @@
 # cases.tsv.
 #
 # --- Act: situations and requests
-it's pitch black in this closet	flashlight state=on
-the baby just fell asleep, keep this thing quiet	ringer_mode mode=silent | ringer_mode mode=vibrate | do_not_disturb state=on
-I'm stepping into a job interview	do_not_disturb state=on | ringer_mode mode=silent
-my car stereo can't find my phone	bluetooth state=on | status setting=bluetooth
-the podcast is barely audible	volume action=up
-this white background is hurting my eyes	dark_mode state=on | brightness level=down
 I fancy a bit of miles davis	play_music query=miles davis | play_music artist=miles davis
-am I doing anything friday night	calendar_events day=friday
-who was that calling earlier	call_log
 will I need an umbrella tomorrow	weather day=tomorrow
-what's left on my countdown	timers
-my laptop needs to get online through my phone	hotspot state=on
-the pasta needs nine minutes	set_timer seconds=540
-I can't sleep in past half five tomorrow	set_alarm hour=5 minute=30
 scrap the reminder about the dentist	reminders action=cancel
 how much charge have I got left	battery_status
 tell Nina I've arrived	send_sms contact=nina message=arrived
 take me to the nearest pharmacy	navigate destination=pharmacy
+the power's out and I'm fumbling around	flashlight state=on
+my toddler's finally napping, nothing should ring	ringer_mode mode=silent | ringer_mode mode=vibrate | do_not_disturb state=on
+walking into the courtroom now	do_not_disturb state=on | ringer_mode mode=silent
+the speaker in the kitchen won't pair	bluetooth state=on | status setting=bluetooth
+I can hardly make out what the narrator's saying	volume action=up
+all this glare is giving me a headache	dark_mode state=on | brightness level=down
+what's happening on saturday for me	calendar_events day=saturday
+someone rang while I was in the shower, who	call_log
+how much longer till my tea timer goes off	timers
+the tablet has no wifi here, can my phone help	hotspot state=on
+the cookies want twelve minutes	set_timer seconds=720
+I've got an early flight, make sure I'm up at quarter to five	set_alarm hour=4 minute=45
+has Priya said anything	read_notifications
+were there any calls or texts while I was out	call_log | read_notifications
+will I get soaked if I walk later	weather
+what's my day looking like tomorrow	calendar_events day=tomorrow
+any gaps in my schedule this morning	calendar_events
 # --- Talk: sounds like the phone, but only wants words
 how does bluetooth actually work	-
 is airplane mode really necessary on a flight	-
@@ -43,11 +48,6 @@ how do alarm clocks wake you up	-
 what's the best time of day to call a client	-
 how long does it take to boil an egg	-
 # --- Act: about the phone, without its words
-any word from Jake	read_notifications
-did anybody try to reach me	call_log | read_notifications
-is it going to be nasty out there later	weather
-what have I got on tomorrow	calendar_events day=tomorrow
-is my afternoon free	calendar_events
 what's Priya's number	contact_info contact=priya
 # --- Talk: near the phone's subjects
 why do forecasters get it wrong so often	-

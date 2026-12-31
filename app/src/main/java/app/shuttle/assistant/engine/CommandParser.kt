@@ -75,6 +75,8 @@ object CommandParser {
         }
         parse(input)?.let { return listOf(it) }
         dndFor(normalize(input))?.let { return it }
+        // A situation ("it's pitch black in here") or loose wording: the plain command it means.
+        Situations.command(normalize(input))?.let { cmd -> (parse(cmd)?.let { listOf(it) } ?: dndFor(normalize(cmd)))?.let { return it } }
         // "I'm tired please turn airplane mode on": a remark, then the request, with no comma.
         Regex("^(.+?)\\s+(?:so\\s+|and\\s+)?(?:please|can\\s+you|could\\s+you|would\\s+you)\\s+(.+)$", IC).matchEntire(normalize(input))?.let { m ->
             if (remark.containsMatchIn(m.groupValues[1]) && parse(m.groupValues[1]) == null) parse(m.groupValues[2])?.let { return listOf(it) }
@@ -171,6 +173,10 @@ object CommandParser {
             .replace(Regex("\\bn\\s?f\\s?c\\b", IC), "nfc")
             .replace(Regex("\\bauto\\s+rotate\\b", IC), "auto-rotate")
             .replace(percentWords) { m -> Quantities.wordsToDigits(m.groupValues[1]).replace(" ", "") + " percent" }
+            // "at half five": half past, as said in Britain.
+            .replace(Regex("\\b(at|by|until|till|for|past)\\s+half\\s+($NUMBER_WORD|\\d{1,2})\\b(?!\\s+(?:an?\\s+)?(?:hour|minute))", IC)) { m ->
+                "${m.groupValues[1]} ${Quantities.wordsToDigits(m.groupValues[2])}:30"
+            }
             // Hesitations anywhere, and "like"/"you know" set off by commas.
             .replace(Regex(",?\\s*\\b(?:um+|uh+|uhm|erm)\\b,?", IC), " ")
             .replace(Regex(",\\s*(?:like|you know|i mean|sort of|kind of)\\s*,", IC), " ")
@@ -565,6 +571,16 @@ object CommandParser {
         add(Rule("(?:call|ring|phone)\\s+(?:them|him|her|that\\s+(?:number|person))\\s+back|call\\s+back|return\\s+(?:the|that|my)\\s+(?:last\\s+|missed\\s+)?call|call\\s+(?:back\\s+)?(?:the\\s+)?(?:last|missed)\\s+(?:caller|number|call)") { ToolCall("call_back", emptyMap()) })
 
         // Memory.
+        // Something remembered, by what it's about: "where did I park", "what's my gym code".
+        add(Rule("where\\s+did\\s+i\\s+(park|put|leave)(?:\\s+(?:the\\s+|my\\s+)?(.+?))?|what's\\s+on\\s+my\\s+(shopping|grocery|to-?do|packing)\\s+list|what(?:'s|\\s+is|\\s+was)\\s+my\\s+(.+?\\s+(?:code|combination|password|pin|locker\\s+number|parking\\s+spot|spot|size))") { m ->
+            val about = when {
+                m.groupValues[1] == "park" -> "park"
+                m.groupValues[1].isNotEmpty() -> m.groupValues[2].ifEmpty { return@Rule null }
+                m.groupValues[3].isNotEmpty() -> "${m.groupValues[3]} list"
+                else -> m.groupValues[4]
+            }
+            ToolCall("recall", mapOf("about" to about))
+        })
         add(Rule("(?:what|tell\\s+me\\s+what)\\s+do\\s+you\\s+(?:remember|know)(?:\\s+about\\s+me)?|what\\s+have\\s+i\\s+told\\s+you(?:\\s+to\\s+remember)?|what\\s+did\\s+i\\s+ask\\s+you\\s+to\\s+remember|(?:show|list)\\s+(?:me\\s+)?(?:your\\s+|my\\s+)?memor(?:y|ies)") { ToolCall("recall", emptyMap()) })
         add(Rule("forget\\s+(?:everything|all)(?:\\s+(?:you\\s+know|i\\s+told\\s+you))?(?:\\s+about\\s+me)?|(?:clear|erase|wipe)\\s+(?:your\\s+|my\\s+)?memor(?:y|ies)") { ToolCall("forget", mapOf("what" to "all")) })
         add(Rule("forget\\s+(?:that\\s+|about\\s+)?(.+)", verbatim = true) { m -> ToolCall("forget", mapOf("what" to m.groupValues[1].trim())) })

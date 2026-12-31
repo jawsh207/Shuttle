@@ -52,6 +52,12 @@ object MemoryStore {
     private fun recall(context: Context, call: ToolCall): ToolResult {
         val facts = facts(context)
         if (facts.isEmpty()) return ToolResult.Done("Nothing yet. Say \"remember…\" and I'll keep it in mind.")
+        // "where did I park": only what's about that (set by the quick rules).
+        call.arg("about")?.let { about ->
+            val found = Memory.matching(facts, about)
+            if (found.isEmpty()) return ToolResult.Done("You haven't asked me to remember anything about $about. Say \"remember…\" and I'll keep it in mind.")
+            return ToolResult.Done(if (found.size == 1) found[0] else found.joinToString("\n") { "- $it" })
+        }
         return ToolResult.Done("Here's what you asked me to remember:\n" + facts.joinToString("\n") { "- $it" })
     }
 }

@@ -169,3 +169,40 @@ put some miles davis on	play_music query=miles davis | play_music artist=miles d
 is there anything in my diary for friday	calendar_events day=friday
 has my egg timer got long left	timers
 I have to be up by half past five	set_alarm hour=5 minute=30
+
+# --- Situations and loose wordings, moved from fresh.tsv and talk-or-act.tsv when quick rules
+# (engine/Situations.kt) were written from them
+the screen's blinding me at night	dark_mode state=on
+I'm heading into a movie	ringer_mode mode=silent | do_not_disturb state=on
+nobody should be able to reach me until lunch	do_not_disturb state=on
+my battery is dying, help	quick_setting name=battery saver state=on
+the phone keeps flipping sideways when I lie down	auto_rotate state=off
+I want to use my wireless earbuds	bluetooth state=on
+going for a run, no need for wifi	wifi state=off
+my friend needs internet from my phone	hotspot state=on
+stop the phone from knowing my location	location state=off
+put the phone in plane mode	airplane_mode state=on
+wheels are down, reconnect me	airplane_mode state=off
+I need a shout in 45 minutes	set_timer seconds=2700 | set_reminder when=*
+jog my memory about the dentist on thursday	set_reminder text=dentist when=*
+how far along is my countdown	timers
+have I heard from anybody today	read_notifications
+I'm in the mood for some lofi	play_music query=lofi
+what's it like outside	weather
+it's pitch black in this closet	flashlight state=on
+the baby just fell asleep, keep this thing quiet	ringer_mode mode=silent | ringer_mode mode=vibrate | do_not_disturb state=on
+I'm stepping into a job interview	do_not_disturb state=on | ringer_mode mode=silent
+my car stereo can't find my phone	bluetooth state=on | status setting=bluetooth
+the podcast is barely audible	volume action=up
+this white background is hurting my eyes	dark_mode state=on | brightness level=down
+am I doing anything friday night	calendar_events day=friday
+who was that calling earlier	call_log
+what's left on my countdown	timers
+my laptop needs to get online through my phone	hotspot state=on
+the pasta needs nine minutes	set_timer seconds=540
+I can't sleep in past half five tomorrow	set_alarm hour=5 minute=30
+any word from Jake	read_notifications
+did anybody try to reach me	call_log | read_notifications
+is it going to be nasty out there later	weather
+what have I got on tomorrow	calendar_events day=tomorrow
+is my afternoon free	calendar_events

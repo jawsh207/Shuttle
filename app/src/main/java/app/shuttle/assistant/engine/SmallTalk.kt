@@ -34,6 +34,8 @@ object SmallTalk {
                 Reply(HELP)
             matches(s, "(?:who are you|what are you|what's your name|whats your name|what is your name)") ->
                 Reply("I'm Shuttle, the assistant on your phone. Everything I do happens on this device.")
+            matches(s, "(?:good ?night|night night|nighty night|i'm going to (?:bed|sleep)|im going to (?:bed|sleep)|i'm off to bed|im off to bed|time for bed|going to bed)(?: shuttle)?") ->
+                Reply("Good night! Say \"do not disturb\" if you'd like the phone quiet.")
             matches(s, "(?:how are you|how's it going|hows it going|how are you doing|what's up|whats up|sup)") ->
                 Reply("All good, thanks. What can I do for you?")
             matches(s, "(?:never ?mind|nevermind|forget it|cancel|cancel that|nothing|no|nope|stop|that's all|thats all|that's it|thats it|done|bye|goodbye|see you|go away|close|exit)(?: thanks| thank you)?") ->

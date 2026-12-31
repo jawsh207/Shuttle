@@ -178,8 +178,13 @@ object Numbers {
         return null
     }
 
-    /** "how many letters in supercalifragilistic", "how many r's in strawberry". */
+    /** "how many letters in supercalifragilistic", "how many r's in strawberry", "spell necessary". */
     private fun letters(q: String): String? {
+        // Said aloud, the speech recogniser already wrote the word; spelling it out is all that's left.
+        Regex("^(?:how\\s+(?:do\\s+(?:you|i)|to)\\s+spell|spell|can\\s+you\\s+spell|what's\\s+the\\s+spelling\\s+of)\\s+(?:the\\s+word\\s+)?[\"']?([a-z'-]{2,})[\"']?$").find(q)?.let { m ->
+            val w = m.groupValues[1]
+            return "**${w.uppercase().toList().joinToString("-")}** (${w.count { it.isLetter() }} letters)"
+        }
         Regex("^how many (?:letters|characters) (?:are\\s+)?(?:in|does)\\s+(?:the\\s+word\\s+)?[\"']?([a-z'-]+)[\"']?(?:\\s+have)?$").find(q)?.let { m ->
             val w = m.groupValues[1]
             val n = w.count { it.isLetter() }

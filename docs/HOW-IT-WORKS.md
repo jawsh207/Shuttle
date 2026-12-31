@@ -79,7 +79,16 @@ settings, where Android keeps the "Voice input" choice.
    already"), which is skipped. Situations that mean a setting are understood too: "I'm about to board
    my flight" (airplane mode), "share my internet with my laptop" (hotspot), "stop the screen
    spinning" (auto-rotate), "I'm in a library" (silent), "time my eggs for 7 minutes". Most
-   of these came from the model test, where the model gave advice instead of acting.
+   of these came from the model test, where the model gave advice instead of acting. More
+   are in `engine/Situations.kt`, which turns a situation or loose wording into the plain
+   command it means and reads that as usual: "it's pitch black in this closet" (flashlight),
+   "the baby just fell asleep" (Do Not Disturb), "my battery is dying" (battery saver), "the
+   pasta needs nine minutes" (a timer), "any word from Jake" (notifications), "am I doing
+   anything Friday night" (calendar), "what's it like outside" (weather), "how much storage do
+   I have" (the Storage page). Only whole messages that clearly mean one thing are caught: "I'm
+   in the mood for pizza" and "how do I save battery" still go to the model. "Where did I park"
+   and "what's my gym code" read just the matching remembered facts, and "at half five" means
+   5:30.
    Reminders take looser wording too: "nudge/ping/poke me about…", "give me a heads up…",
    "let me know in 10 minutes", "add pay rent to my reminders for the 1st", and "I need to
    leave in 25 minutes, let me know" (a reminder of the first part, at its time). A comma
@@ -528,6 +537,7 @@ timers are created in your own clock app, which rings them.
 | `engine/Tools.kt` | Shared types: tool calls, tool descriptions, results, accesses |
 | `engine/ToolSchemas.kt` | Every tool and its arguments; JSON export |
 | `engine/CommandParser.kt` | Fast-path phrasings to tool calls |
+| `engine/Situations.kt` | Situations and loose wordings, turned into the plain command they mean |
 | `engine/Quantities.kt` | Number words, clock times, durations |
 | `engine/SmallTalk.kt` | Replies to hello, thanks, "what can you do?", "never mind" |
 | `tools/*.kt` | The device tools, grouped as above (`Status.kt` answers "is it on?") |

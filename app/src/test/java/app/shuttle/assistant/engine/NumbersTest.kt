@@ -89,7 +89,7 @@ class NumbersTest {
 
     @Test
     fun leavesEverythingElse() {
-        assertNull(ask("how do you spell necessary"))
+        assertEquals("**N-E-C-E-S-S-A-R-Y** (9 letters)", ask("how do you spell necessary"))
         assertNull(ask("how many grams in a cup of flour"))
         assertNull(ask("what's the average salary in the us"))
         assertNull(ask("double check"))

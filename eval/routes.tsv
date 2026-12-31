@@ -197,9 +197,9 @@ why do we dream	model !think
 write a short poem about autumn	model !think
 
 # --- Phone-like requests the quick rules don't know: the model thinks and is reminded to act
-I'm stepping into a job interview	model think remind
-nobody should be able to reach me until lunch	model think remind
-this white background is hurting my eyes	model think remind
+I'm stepping into a job interview	run do_not_disturb
+nobody should be able to reach me until lunch	run do_not_disturb set_reminder
+this white background is hurting my eyes	run dark_mode
 my dog ate a grape	pet
 
 # --- About now: searched first
@@ -251,5 +251,45 @@ pick a random number between 1 and 100	instant
 how many seconds in a year	instant
 when is sunset	run weather
 when does the sun set in paris	run weather
-how do you spell necessary	model
+how do you spell necessary	instant
 how many grams in a cup of flour	model
+
+# --- Situations and loose wordings (Situations.kt), and lookalikes that must be left alone
+put the phone in plane mode	run airplane_mode
+wheels are down, reconnect me	run airplane_mode
+it's pitch black in this closet	run flashlight
+the screen's blinding me at night	run dark_mode
+the podcast is barely audible	run volume
+I'm heading into a movie	run do_not_disturb
+the baby just fell asleep, keep this thing quiet	run do_not_disturb
+my battery is dying, help	run quick_setting
+I want to use my wireless earbuds	run bluetooth
+going for a run, no need for wifi	run wifi
+my laptop needs to get online through my phone	run hotspot
+stop the phone from knowing my location	run location
+the phone keeps flipping sideways when I lie down	run auto_rotate
+the pasta needs nine minutes	run set_timer
+I need a shout in 45 minutes	run set_timer
+wake me at half five	run set_alarm
+I can't sleep in past half five tomorrow	run set_alarm
+jog my memory about the dentist on thursday	run set_reminder
+what's left on my countdown	run timers
+any word from Jake	run read_notifications
+who was that calling earlier	run call_log
+what's it like outside	run weather
+I'm in the mood for some lofi	run play_music
+am I doing anything friday night	run calendar_events
+is my afternoon free	run calendar_events
+where did I park	run recall
+what's my gym code	run recall
+how much storage do I have	run open_settings
+goodnight	chat
+I'm in the mood for pizza	model
+I'm in a bad mood	model
+my friend needs a ride	model
+I need light bulbs	model
+how do I save battery	model
+how do I share my internet with my laptop	model
+why does my screen keep rotating	model
+the eggs need boiling	model
+I want to go home	model
