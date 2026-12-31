@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [today]
+        variant: [today, shorter, fewer, nothink, combo]
         # The whole test set, or only the health questions, several times each.
         only: ["", health]
     runs-on: ubuntu-latest

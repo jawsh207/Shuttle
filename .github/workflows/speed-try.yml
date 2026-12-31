@@ -1,0 +1,128 @@
+name: Speed try-out
+
+# How fast Granite writes full answers (ModelEvalTest, SHUTTLE_EVAL_ONLY=speed): with the app's
+# instructions or shorter ones, and with llama.cpp guessing ahead, by a small helper model
+# (Granite 4.0 350M) or from repeated word patterns. On a server's processor: the gains, not the
+# speeds, are what carries over to a phone. Only on this branch: the app isn't changed.
+
+on:
+  push:
+    branches: [try-speed2]
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How many times to run the cases only the model handles (1 to 5)
+        required: false
+        default: "3"
+
+concurrency:
+  group: speed-try
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    name: same machine
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch llama.cpp
+        run: git submodule update --init --depth 1
+
+      - name: Choose the model
+        id: model
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          m = json.load(open("models/manifest.json"))["model"]
+          print(f"url={m['url']}")
+          print(f"key={m['sha256']}")
+          PY
+
+      - uses: actions/cache@v4
+        with:
+          path: model.gguf
+          key: model-${{ steps.model.outputs.key }}
+
+      - name: Download the model
+        env:
+          URL: ${{ steps.model.outputs.url }}
+        run: |
+          [ -f model.gguf ] || curl -fL --retry 3 -o model.gguf "$URL"
+          ls -l model.gguf
+
+      - uses: actions/cache@v4
+        with:
+          path: llama-build
+          key: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: llama-server-${{ hashFiles('.gitmodules') }}-${{ runner.os }}-
+
+      - name: Build llama.cpp's server
+        run: |
+          cmake -S app/src/main/cpp/llama.cpp -B llama-build -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_USE_PREBUILT_UI=OFF
+          cmake --build llama-build --target llama-server -j "$(nproc)"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Time the answers
+        # One machine for every setting, twice over in turn: cloud machines differ in speed by
+        # about a third, so only timings taken side by side can be compared.
+        env:
+          SHUTTLE_EVAL_URL: http://127.0.0.1:18080
+          SHUTTLE_EVAL_REPORT: ${{ github.workspace }}/model-test.md
+          SHUTTLE_EVAL_ONLY: speed
+        run: |
+          ./gradlew -q compileDebugUnitTestKotlin
+          for round in 1 2; do
+            for setting in today:none shorter:none fewer:none combo:none; do
+              variant=${setting%:*}; spec=${setting#*:}
+              EXTRA=""; [ "$spec" = ngram ] && EXTRA="--spec-type ngram-mod"
+              llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 $EXTRA --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+              pid=$!
+              for i in $(seq 1 120); do curl -sf 127.0.0.1:18080/health > /dev/null && break; sleep 2; done
+              SHUTTLE_EVAL_VARIANT=$variant SHUTTLE_EVAL_LABEL="$variant, guessing ahead $spec, round $round" \
+                SHUTTLE_EVAL_REPORT=$GITHUB_WORKSPACE/part.md \
+                ./gradlew -q testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest'
+              cat part.md >> model-test.md; echo >> model-test.md
+              grep -i -m3 'draft\|spec' server.log || true
+              kill $pid; wait $pid || true
+            done
+          done
+          # Real searches, answered from four amounts of search text.
+          llama-build/bin/llama-server -m model.gguf -c 12288 -np 1 --host 127.0.0.1 --port 18080 -t "$(nproc)" > server.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 120); do curl -sf 127.0.0.1:18080/health > /dev/null && break; sleep 2; done
+          SHUTTLE_EVAL_ONLY=search SHUTTLE_EVAL_REPORT=$GITHUB_WORKSPACE/part.md \
+            ./gradlew -q testDebugUnitTest --rerun --tests 'app.shuttle.assistant.llm.ModelEvalTest' || true
+          cat part.md >> model-test.md || true
+          kill $pid; wait $pid || true
+          cat model-test.md
+
+      - name: Server log
+        if: failure()
+        run: tail -60 server.log || true
+
+      - name: Report
+        if: always()
+        run: |
+          if [ -f model-test.md ]; then cat model-test.md; cat model-test.md >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f server.log ]; then tail -50 server.log >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed-same-machine
+          path: |
+            model-test.md
+            server.log

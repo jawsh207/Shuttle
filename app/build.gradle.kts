@@ -139,4 +139,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    // Only on this experiment branch: the search code's JSON reading, for real searches in tests.
+    testImplementation("org.json:json:20240303")
 }
