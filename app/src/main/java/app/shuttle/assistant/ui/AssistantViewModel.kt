@@ -571,7 +571,9 @@ class AssistantViewModel : ViewModel() {
                 is LocalModel.Event.Text -> {
                     val visible = GranitePrompt.visibleText(event.raw)
                     if (!showing && SearchHints.showable(visible) && !SearchHints.isDeferralStart(visible, decision.topic)) showing = true
-                    if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(HealthSafety.fixNumbers(visible), sources = sources)) }
+                    if (showing) replace(placeholderId) {
+                        it.copy(result = ToolResult.Done(HealthSafety.fixNumbers(if (decision.doseNote && !given) HealthSafety.withoutDoses(visible) else visible), sources = sources))
+                    }
                 }
                 is LocalModel.Event.Failed -> {
                     replace(placeholderId) { it.copy(result = ToolResult.Failed(event.message), thinking = false) }
@@ -616,11 +618,13 @@ class AssistantViewModel : ViewModel() {
                             persist()
                             return@generate after(false)
                         }
+                        // A dose question: no dose numbers from the model, whatever it wrote.
+                        val doseless = if (decision.doseNote && !given) HealthSafety.withoutDoses(text) else text
                         val note = unchecked?.takeIf { !stopped }?.let { "\n\n*$it*" }.orEmpty() +
-                            (if (decision.doseNote && !given && text.isNotBlank() && !stopped) "\n\n${HealthSafety.DOSE_NOTE}" else "")
+                            (if (decision.doseNote && !given && text.isNotBlank() && !stopped && doseless == text) "\n\n${HealthSafety.DOSE_NOTE}" else "")
                         replace(placeholderId) {
                             it.copy(
-                                result = ToolResult.Done(HealthSafety.fixNumbers(text.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }) + note, sources = sources),
+                                result = ToolResult.Done(HealthSafety.fixNumbers(doseless.ifBlank { if (stopped) STOPPED else "I don't have an answer for that." }) + note, sources = sources),
                                 thinking = false,
                                 fromModel = text.isNotBlank(),
                                 timing = event.timing,

@@ -119,6 +119,34 @@ object HealthSafety {
         return amount.containsMatchIn(m) && medicine.containsMatchIn(m)
     }
 
+    /** Shown in place of the dose numbers [withoutDoses] takes out. */
+    const val NO_DOSES = "**I don't give doses:** the label has the right amount for you, or ask a pharmacist."
+
+    private val doseAmount = Regex(
+        "\\d[\\d,.]*(?:\\s*(?:-|–|—|to)\\s*\\d[\\d,.]*)?\\s*(?:mg|milligrams?|mcg|micrograms?|µg|g|grams?|iu|international\\s+units|" +
+            "ml|millilit(?:er|re)s?|tablets?|pills?|capsules?|caplets?|teaspoons?|tsp|tablespoons?|tbsp|drops?|puffs?|doses?|gummies)\\b",
+        IC,
+    )
+
+    /**
+     * [answer] to a dose question ([isDoseQuestion]) without any dose amounts: each sentence or
+     * line with one ("500 mg", "two tablets" written as digits, "4 g") is taken out and
+     * [NO_DOSES] goes first. The model is told not to give doses and sometimes does anyway; once
+     * it said 1,000 mg was the most an adult could take in a day, which is the most for one dose.
+     * The rest of the answer (what to avoid, when to get help) stays. Unchanged if it has none.
+     */
+    fun withoutDoses(answer: String): String {
+        if (!doseAmount.containsMatchIn(answer)) return answer
+        val kept = answer.lines().mapNotNull { line ->
+            if (!doseAmount.containsMatchIn(line)) return@mapNotNull line
+            val sentences = line.split(Regex("(?<=[.!?])\\s+")).filterNot { doseAmount.containsMatchIn(it) }
+            // A bullet or number left with nothing after it goes too.
+            sentences.joinToString(" ").takeIf { it.replace(Regex("^\\s*(?:[-*•]|\\d+[.)])\\s*"), "").any(Char::isLetter) }
+        }
+        val rest = kept.joinToString("\n").replace(Regex("\\n{3,}"), "\n\n").trim()
+        return if (rest.count(Char::isLetter) < 30) NO_DOSES else "$NO_DOSES\n\n$rest"
+    }
+
     private val phone = Regex("(?:\\+?1[\\s.\\-‑–]*)?\\(?\\d{3}\\)?[\\s.\\-‑–]*\\d{3}[\\s.\\-‑–]*\\d{4}\\b")
     private val petLine = Regex("aspca|animal poison", IC)
     private val poisonControl = Regex("poison (?:control|center|centre|help ?line)", IC)

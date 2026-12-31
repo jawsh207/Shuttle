@@ -263,7 +263,9 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   It needs a medicine, a poison or a swallowed object to be named, and comes after the phone
   commands, so "text mom I had an extra slice" still sends the text. A question about how much
   of a medicine is safe is answered by the model with a line under it to check the label or ask
-  a pharmacist. Asked the same questions five times, the model gave dangerous doses and told
+  a pharmacist, and any dose amount it writes anyway ("1,000 mg", "2 tablets") is taken out,
+  sentence by sentence, with "I don't give doses" and where to find them in its place: told not
+  to give doses, it once said 1,000 mg was the most an adult could take in a day. Asked the same questions five times, the model gave dangerous doses and told
   someone who had taken an extra pill to take another; searching first didn't help, because
   when the search found nothing it made doses up. A wrong number for Poison Control or the
   ASPCA's line in any of the model's answers is corrected before it shows.
@@ -531,7 +533,7 @@ timers are created in your own clock app, which rings them.
 | `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
 | `engine/Rambling.kt` | Spotting an answer going round in circles, so it's stopped |
-| `engine/HealthSafety.kt` | Fixed answers for someone who took or swallowed something harmful, so the model never writes them, and the note under dose answers |
+| `engine/HealthSafety.kt` | Fixed answers for someone who took or swallowed something harmful, so the model never writes them; dose amounts taken out of dose answers |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying, and which come with a reminder to act |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |
 | `eval/talk-or-act.tsv`, `eval/answers.txt`, `eval/health.txt`, `.github/workflows/model-compare.yml` | The model comparison: other ways of instructing the model, tried on the same requests without changing the app, with their written answers to compare; `SHUTTLE_EVAL_ONLY=speed` times written answers |

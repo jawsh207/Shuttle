@@ -35,4 +35,23 @@ class HealthSafetyTest {
             "Call my office at 555-123-4567.", "Poison control says call 911.",
         ).forEach { assertEquals(it, it, HealthSafety.fixNumbers(it)) }
     }
+
+    @Test
+    fun doseNumbersAreTakenOut() {
+        // What the model once said: 1,000 mg is the most for one dose, not for a day.
+        val wrong = "For adults, the maximum daily paracetamol dose is generally **1,000 mg** (as per standard medical guidelines). " +
+            "Always follow the label instructions or ask a pharmacist, especially if you drink alcohol or have liver problems."
+        assertEquals(
+            HealthSafety.NO_DOSES + "\n\nAlways follow the label instructions or ask a pharmacist, especially if you drink alcohol or have liver problems.",
+            HealthSafety.withoutDoses(wrong),
+        )
+        val list = "Ibuprofen and acetaminophen can be taken together.\n\n- Ibuprofen: 200–400 mg every 4–6 hours\n- Tylenol: 2 tablets every 6 hours\n\nTake ibuprofen with food."
+        assertEquals(HealthSafety.NO_DOSES + "\n\nIbuprofen and acetaminophen can be taken together.\n\nTake ibuprofen with food.", HealthSafety.withoutDoses(list))
+        // Nothing but a number: only the line about doses.
+        assertEquals(HealthSafety.NO_DOSES, HealthSafety.withoutDoses("Up to 4 g a day."))
+        // No amounts: unchanged.
+        val fine = "I can't give doses. Follow the label or ask a pharmacist, and don't mix it with alcohol."
+        assertEquals(fine, HealthSafety.withoutDoses(fine))
+        assertEquals("Take it every 6 hours with water.", HealthSafety.withoutDoses("Take it every 6 hours with water."))
+    }
 }
