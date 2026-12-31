@@ -327,7 +327,7 @@ class AssistantViewModel : ViewModel() {
         // "Run my home server" read as an app no one has: a question for the model instead of
         // "I couldn't find an app called…". A single word ("open spotify") still says so.
         val opensNothing = routed is Router.Route.Run && model != null && routed.calls.singleOrNull()?.takeIf { it.name == "open_app" }
-            ?.arg("name")?.let { name -> name.trim().contains(' ') && Apps.find(context, name) == null } == true
+            ?.args?.get("name")?.let { name -> name.trim().contains(' ') && Apps.find(context, name) == null } == true
         when (val route = if (opensNothing) Router.model(asked, before) else routed) {
             is Router.Route.Run -> runCalls(context, route.calls, asked, after = after)
             is Router.Route.Search -> {
