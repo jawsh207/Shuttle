@@ -51,6 +51,37 @@ class DateMathTest {
     }
 
     @Test
+    fun calendarFacts() {
+        assertEquals("It's 2026.", ask("what year is it"))
+        assertEquals("It's week **53** of 2026 (weeks starting Monday, as in ISO 8601).", ask("what week number is it"))
+        assertEquals("Today is day **364** of 365.", ask("what day of the year is it"))
+        assertEquals("Yes, 2028 is a leap year: February has 29 days.", ask("is 2028 a leap year"))
+        assertEquals("No, 2026 isn't a leap year: February has 28 days.", ask("is this year a leap year"))
+        assertEquals("February 2028 has **29 days**.", ask("how many days in february 2028"))
+        assertEquals("April has **30 days**.", ask("how many days does april have"))
+        assertEquals("**1 day** left in the year after today (it ends Thursday, December 31, 2026).", ask("how many days left in the year"))
+    }
+
+    @Test
+    fun namedDays() {
+        assertEquals("Next Friday is **Friday, January 1, 2027**.", ask("what's the date next friday"))
+        assertEquals("Easter 2027 is **Sunday, March 28, 2027**.", ask("when is easter 2027"))
+        assertEquals("Easter is **Sunday, March 28, 2027**.", ask("when is easter"))
+        assertEquals("Thanksgiving was Thursday, November 26, 2026.", ask("when is thanksgiving this year"))
+        assertEquals("Mother's Day is **Sunday, May 9, 2027**.", ask("when is mother's day"))
+        assertEquals("Labor Day 2027 is **Monday, September 6, 2027**.", ask("when is labor day 2027"))
+        assertEquals("May 31, 2027 is a **Monday**.", ask("what day is memorial day"))
+        assertEquals("Easter 2025 was Sunday, April 20, 2025.", ask("when was easter 2025"))
+    }
+
+    @Test
+    fun ages() {
+        assertEquals("**36** after this year's birthday, 35 before it.", ask("how old is someone born in 1990"))
+        assertEquals("**45** after the birthday in 2030 (44 before it).", ask("how old will I be in 2030 if I was born in 1985"))
+        assertEquals("**36** years old (born Thursday, May 3, 1990).", ask("how old am I if I was born on 5/3/1990"))
+    }
+
+    @Test
     fun leavesEverythingElse() {
         assertNull(ask("remind me in 30 days to renew my passport"))
         assertNull(ask("what happened 30 days after the moon landing"))

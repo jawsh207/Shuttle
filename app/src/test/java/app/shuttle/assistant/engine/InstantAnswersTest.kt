@@ -50,4 +50,19 @@ class InstantAnswersTest {
         assertNull(a("turn on wifi and bluetooth"))
         assertNull(a("text sam 5 minutes"))
     }
+
+    @Test
+    fun moneySums() {
+        assertEquals("$9.00", InstantAnswers.answer("what's a 20% tip on $45"))
+        assertEquals("$68.00", InstantAnswers.answer("what's 15% off $80"))
+        assertEquals("$86.40", InstantAnswers.answer("what's $80 plus 8% tax"))
+        assertEquals("$54.00", InstantAnswers.answer("what's 45 dollars plus 20 percent"))
+        assertEquals("$13.50", InstantAnswers.answer("how much is 3 times $4.50"))
+        assertEquals("$9.36", InstantAnswers.answer("what's 15 percent of $62.40"))
+        assertEquals("$30.00 each", InstantAnswers.answer("split $120 four ways"))
+        assertEquals("$1,234.50", InstantAnswers.answer("$1,000 plus $234.50"))
+        assertEquals("Tip on $45.00:\n\n- 15%: $6.75 (total $51.75)\n- 18%: $8.10 (total $53.10)\n- 20%: $9.00 (total $54.00)", InstantAnswers.answer("tip on 45 dollars"))
+        // A percentage added to a number is a share of it, not a hundredth.
+        assertEquals("170", InstantAnswers.answer("what's 200 minus 15%"))
+    }
 }

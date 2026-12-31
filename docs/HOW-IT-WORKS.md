@@ -298,8 +298,8 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   listed as sources under it. An answer written from search results can't use phone
   tools, because a web page could contain words meant to make the model do something. Only
   https pages with a site name are opened, never addresses on the home network. One search per question. Shuttle doesn't wait to be told, either
-  (`engine/SearchHints.kt`): a question plainly about now (news, scores, prices, who holds an
-  office, new releases, a recent year) is searched first if it's short (up to 160 characters), and an answer that turns out to be
+  (`engine/SearchHints.kt`): a question plainly about now (news, scores, prices, money from one
+  currency to another, who holds an office, new releases, a recent year) is searched first if it's short (up to 160 characters), and an answer that turns out to be
   "I don't have real-time information" or "want me to search?" is replaced by a search and a
   fresh answer. To keep that from showing, an answer stays hidden (the card shows the model
   thinking) until its first sentence is written; one that starts as a deferral is stopped
@@ -415,8 +415,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   readable text taken first (`search/PageText.kt`). What was shared goes with follow-ups in
   the same session but isn't saved with the chat.
 - **Instant answers** (`engine/InstantAnswers.kt`): arithmetic, unit conversions, the time
-  in other places and calendar sums (`engine/DateMath.kt`: "30 days after 11/28/2026", "how many
-  days until Christmas", "what day of the week is July 4, 2027"), answered before the model
+  in other places, sums with dollars ("a 20% tip on $45", "$80 plus 8% tax", "split $120 4 ways",
+  shown as money), calendar sums (`engine/DateMath.kt`: "30 days after 11/28/2026", "how many
+  days until Christmas", "what day of the week is July 4, 2027", leap years, days in a month,
+  the week number, ages, and holidays that move, such as Easter, Thanksgiving and Mother's Day)
+  and clock sums (`engine/TimeMath.kt`: "what time will it be in 90 minutes", "how long until
+  5pm", "3pm Eastern in London", the time difference between two places), answered before the model
   (which is slower and gets sums and dates wrong). Only a question it fully understands is
   answered there. Dates with slashes are read month first, and a date without a year is its
   next occurrence (its last one after "since"). "Are you sure?", "double check" or "you're
@@ -539,7 +543,8 @@ timers are created in your own clock app, which rings them.
 | `engine/When.kt` | Days and times as said, for reminders and events |
 | `engine/Repeat.kt` | How a reminder repeats: every few hours, every day, weekdays or certain days |
 | `engine/InstantAnswers.kt` | Arithmetic, unit conversions, time elsewhere |
-| `engine/DateMath.kt` | Calendar sums: days after a date, days until, day of the week |
+| `engine/DateMath.kt` | Calendar sums: days after a date, days until, day of the week, holidays, ages |
+| `engine/TimeMath.kt` | Clock sums: time in N minutes, time until, time zone conversions |
 | `engine/Weather.kt` | National Weather Service and MET Norway answers; the weather report |
 | `engine/Places.kt` | Finding a named place in the offline place list |
 | `app/src/main/assets/places/` | The place list: towns of 1,000+ people from GeoNames, with region, country, coordinates and time zone |

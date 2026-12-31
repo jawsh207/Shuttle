@@ -32,15 +32,40 @@ object DateMath {
 
     // --- Reading a date ------------------------------------------------------------------------
 
-    private val holidays: Map<String, (Int) -> LocalDate> = mapOf(
+    private fun nth(y: Int, month: Int, n: Int, day: DayOfWeek) = LocalDate.of(y, month, 1).with(TemporalAdjusters.dayOfWeekInMonth(n, day))
+    private fun lastOf(y: Int, month: Int, day: DayOfWeek) = LocalDate.of(y, month, 1).with(TemporalAdjusters.lastInMonth(day))
+
+    /** Easter Sunday (Western), by the anonymous Gregorian computus. */
+    fun easter(y: Int): LocalDate {
+        val a = y % 19; val b = y / 100; val c = y % 100; val d = b / 4; val e = b % 4
+        val f = (b + 8) / 25; val g = (b - f + 1) / 3; val h = (19 * a + b - d - g + 15) % 30
+        val i = c / 4; val k = c % 4; val l = (32 + 2 * e + 2 * i - h - k) % 7; val m = (a + 11 * h + 22 * l) / 451
+        return LocalDate.of(y, (h + l - 7 * m + 114) / 31, (h + l - 7 * m + 114) % 31 + 1)
+    }
+
+    /** Holidays by name (US where it matters), each a date in a given year. */
+    private val holidays: List<Pair<String, (Int) -> LocalDate>> = listOf(
         "christmas eve" to { y -> LocalDate.of(y, 12, 24) },
         "christmas(?: day)?|xmas" to { y -> LocalDate.of(y, 12, 25) },
         "new year'?s eve" to { y -> LocalDate.of(y, 12, 31) },
         "new year'?s(?: day)?|the new year" to { y -> LocalDate.of(y, 1, 1) },
         "halloween" to { y -> LocalDate.of(y, 10, 31) },
         "valentine'?s(?: day)?" to { y -> LocalDate.of(y, 2, 14) },
+        "(?:st\\.? |saint )?patrick'?s day" to { y -> LocalDate.of(y, 3, 17) },
+        "juneteenth" to { y -> LocalDate.of(y, 6, 19) },
         "(?:the )?4th of july|july 4th|independence day" to { y -> LocalDate.of(y, 7, 4) },
-        "thanksgiving" to { y -> LocalDate.of(y, 11, 1).with(TemporalAdjusters.dayOfWeekInMonth(4, DayOfWeek.THURSDAY)) },
+        "veterans'? day" to { y -> LocalDate.of(y, 11, 11) },
+        "thanksgiving(?: day)?" to { y -> nth(y, 11, 4, DayOfWeek.THURSDAY) },
+        "black friday" to { y -> nth(y, 11, 4, DayOfWeek.THURSDAY).plusDays(1) },
+        "easter(?: sunday)?" to { y -> easter(y) },
+        "good friday" to { y -> easter(y).minusDays(2) },
+        "mother'?s day" to { y -> nth(y, 5, 2, DayOfWeek.SUNDAY) },
+        "father'?s day" to { y -> nth(y, 6, 3, DayOfWeek.SUNDAY) },
+        "memorial day" to { y -> lastOf(y, 5, DayOfWeek.MONDAY) },
+        "labou?r day" to { y -> nth(y, 9, 1, DayOfWeek.MONDAY) },
+        "(?:mlk|martin luther king(?: jr\\.?)?)(?: jr\\.?)?(?: day)?" to { y -> nth(y, 1, 3, DayOfWeek.MONDAY) },
+        "presidents'? day" to { y -> nth(y, 2, 3, DayOfWeek.MONDAY) },
+        "(?:columbus|indigenous peoples'?) day" to { y -> nth(y, 10, 2, DayOfWeek.MONDAY) },
     )
 
     private fun year(text: String): Int = text.toInt().let { if (text.length == 2) 2000 + it else it }
@@ -59,6 +84,16 @@ object DateMath {
                 else -> d
             }
         }
+        Regex("^(?:(next|this|last|on)\\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$").find(s)?.let { m ->
+            val dow = DayOfWeek.valueOf(m.groupValues[2].uppercase())
+            return when (m.groupValues[1]) {
+                "last" -> today.with(TemporalAdjusters.previous(dow))
+                // "next Friday" on a Wednesday is this week's, as in reminders (When.day).
+                "next" -> today.with(TemporalAdjusters.next(dow))
+                else -> today.with(TemporalAdjusters.nextOrSame(dow))
+            }
+        }
+        if (s == "next week") return today.plusWeeks(1)
         when (s) {
             "today", "now", "today's date" -> return today
             "tomorrow" -> return today.plusDays(1)
@@ -81,8 +116,14 @@ object DateMath {
             return fit(months.getValue(m.groupValues[2]).value, m.groupValues[1].toInt(), m.groupValues[3].ifEmpty { null })
         }
         for ((names, on) in holidays) {
-            val m = Regex("^(?:$names)(?:\\s+(\\d{4}))?$").find(s) ?: continue
-            m.groupValues[1].takeIf { it.isNotEmpty() }?.let { return on(it.toInt()) }
+            val m = Regex("^(?:$names)(?:\\s+(?:in\\s+)?(\\d{4}|this year|next year|last year))?$").find(s) ?: continue
+            when (val y = m.groupValues[1]) {
+                "" -> {}
+                "this year" -> return on(today.year)
+                "next year" -> return on(today.year + 1)
+                "last year" -> return on(today.year - 1)
+                else -> return on(y.toInt())
+            }
             val d = on(today.year)
             return when {
                 toward == Toward.NEXT && d.isBefore(today) -> on(today.year + 1)
@@ -113,7 +154,96 @@ object DateMath {
             .replace(Regex("^(?:what\\s+)?date\\s+(?:is|was|will it be)\\s+(?:it\\s+)?"), "")
             .replace(Regex("^when\\s+is\\s+"), "")
             .trim()
-        return offset(s, today) ?: between(s, today) ?: weekday(question.trim(), today)
+        return calendar(question.trim(), today) ?: offset(s, today) ?: between(s, today) ?: weekday(question.trim(), today) ?: named(question.trim(), today)
+    }
+
+    private val monthPattern = "(${Month.entries.joinToString("|") { it.name.lowercase() }}|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)"
+
+    /** The year, week, leap years, days in a month, days left, and ages. */
+    private fun calendar(q: String, today: LocalDate): String? {
+        val s = q.removeSuffix(".").trim()
+        if (Regex("^(?:what(?:'s| is)?|whats|which)\\s+(?:the\\s+)?(?:current\\s+)?year(?:\\s+is\\s+it)?(?:\\s+now)?$").matches(s)) return "It's ${today.year}."
+        if (Regex("^(?:what(?:'s| is)?|whats|which)\\s+(?:the\\s+)?(?:current\\s+)?month(?:\\s+is\\s+it)?(?:\\s+now)?$").matches(s)) {
+            return "It's ${today.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${today.year}."
+        }
+        if (Regex("^(?:what(?:'s| is)?|whats|which)\\s+(?:the\\s+)?(?:current\\s+)?week(?:\\s+number)?(?:\\s+(?:is\\s+it|of\\s+the\\s+year|are\\s+we\\s+in))*(?:\\s+(?:now|today))?$").matches(s)) {
+            val week = today.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)
+            return "It's week **$week** of ${today.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR)} (weeks starting Monday, as in ISO 8601)."
+        }
+        if (Regex("^(?:what(?:'s| is)?|whats)\\s+(?:the\\s+)?day of the year(?:\\s+is\\s+it)?(?:\\s+today)?$").matches(s)) {
+            return "Today is day **${today.dayOfYear}** of ${today.lengthOfYear()}."
+        }
+        Regex("^(?:is|was|will)\\s+(\\d{4}|this year|next year|last year)\\s+(?:be\\s+)?a\\s+leap\\s+year$").find(s)?.let { m ->
+            val y = when (m.groupValues[1]) { "this year" -> today.year; "next year" -> today.year + 1; "last year" -> today.year - 1; else -> m.groupValues[1].toInt() }
+            val leap = java.time.Year.isLeap(y.toLong())
+            return if (leap) "Yes, $y is a leap year: February has 29 days." else "No, $y isn't a leap year: February has 28 days."
+        }
+        Regex("^(?:when(?:'s| is)\\s+the\\s+next\\s+leap\\s+year)$").find(s)?.let {
+            val y = generateSequence(today.year + 1) { it + 1 }.first { java.time.Year.isLeap(it.toLong()) }
+            return "The next leap year is $y."
+        }
+        Regex("^how many days (?:are\\s+)?(?:in|does|has)\\s+$monthPattern(?:\\s+(\\d{4}|this year|next year))?(?:\\s+have)?$").find(s)?.let { m ->
+            val month = months.getValue(m.groupValues[1])
+            val y = when (m.groupValues[2]) { "", "this year" -> today.year; "next year" -> today.year + 1; else -> m.groupValues[2].toInt() }
+            val n = java.time.YearMonth.of(y, month).lengthOfMonth()
+            val name = month.name.lowercase().replaceFirstChar { it.uppercase() }
+            return if (month == Month.FEBRUARY) "February $y has **$n days**." else "$name has **$n days**."
+        }
+        Regex("^how many days (?:are\\s+)?(?:in|does)\\s+(\\d{4}|this year|next year)(?:\\s+have)?$").find(s)?.let { m ->
+            val y = when (m.groupValues[1]) { "this year" -> today.year; "next year" -> today.year + 1; else -> m.groupValues[1].toInt() }
+            return "$y has **${java.time.Year.of(y).length()} days**."
+        }
+        Regex("^(?:how many\\s+)?days\\s+(?:are\\s+)?(?:left|remaining)\\s+(?:in|until the end of|till the end of)\\s+(?:the|this)\\s+(year|month)$|^how many days (?:until|till|to) the end of the (year|month)$").find(s)?.let { m ->
+            val which = m.groupValues[1].ifEmpty { m.groupValues[2] }
+            val end = if (which == "year") today.with(TemporalAdjusters.lastDayOfYear()) else today.with(TemporalAdjusters.lastDayOfMonth())
+            val n = ChronoUnit.DAYS.between(today, end)
+            return "${span(n)} left in the $which after today (it ends ${show(end)})."
+        }
+        return age(s, today)
+    }
+
+    /**
+     * "how old is someone born in 1990", "how old am I if I was born on 5/3/1990", "how old will
+     * I be in 2030 if I was born in 1985". With only a year, both possible ages.
+     */
+    private fun age(s: String, today: LocalDate): String? {
+        val m = Regex("^how old (?:is|am|are|would|will|was)\\s+(?:someone|somebody|a person|i|you|he|she|they)(?:\\s+be)?(?:\\s+(?:in|on|by)\\s+(.+?))?\\s+(?:if\\s+(?:i|you|he|she|they)\\s+(?:was|were)\\s+|who\\s+was\\s+|who\\s+were\\s+)?born\\s+(?:in|on)\\s+(.+?)(?:\\s+(?:in|on|by)\\s+(.+))?$").find(s) ?: return null
+        val atText = m.groupValues[1].ifEmpty { m.groupValues[3] }
+        val bornText = m.groupValues[2]
+        val at = if (atText.isEmpty()) today else Regex("^\\d{4}$").find(atText)?.let { LocalDate.of(it.value.toInt(), 12, 31) } ?: date(atText, today, Toward.NEXT) ?: return null
+        val yearOnly = Regex("^\\d{4}$").matches(bornText)
+        if (yearOnly) {
+            val y = bornText.toInt()
+            if (atText.matches(Regex("^\\d{4}$"))) {
+                val older = atText.toInt() - y
+                return if (older < 0) null else "**$older** after the birthday in $atText (${older - 1} before it)."
+            }
+            val older = at.year - y
+            if (older < 0) return null
+            return "**$older** after this year's birthday, ${older - 1} before it."
+        }
+        val born = date(bornText, today, Toward.LAST) ?: return null
+        val years = ChronoUnit.YEARS.between(born, at)
+        if (years < 0) return null
+        return "**$years** years old" + (if (atText.isEmpty()) "" else " on ${show(at)}") + " (born ${show(born)})."
+    }
+
+    /** "when is easter 2027", "what's the date next friday", "when is mother's day": the date itself. */
+    private fun named(q: String, today: LocalDate): String? {
+        val m = Regex("^(?:when(?:'s| is| was| will be)|what(?:'s| is)\\s+the\\s+date(?:\\s+(?:of|on|for))?|what\\s+date\\s+(?:is|was))\\s+(.+?)(?:\\s+this\\s+year)?$").find(q) ?: return null
+        val text = m.groupValues[1].removeSuffix(" this year")
+        val thisYear = q.endsWith(" this year")
+        // Numbers alone ("when is 5/1") are left to sums and the model: nothing to work out.
+        if (Regex("^[\\d/.-]+$").matches(text)) return null
+        val d = date(if (thisYear) "$text this year" else text, today, Toward.NEXT)
+            ?: (if (thisYear) date(text, today, Toward.NEXT) else null)
+            ?: return null
+        val name = text.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+        return when {
+            d == today -> "$name is today, ${show(d)}."
+            d.isBefore(today) -> "$name was ${show(d)}."
+            else -> "$name is **${show(d)}**."
+        }
     }
 
     /** "30 days after 11/28/2026", "2 weeks from today", "in 90 days", "10 days ago", "march 1 minus 90 days". */

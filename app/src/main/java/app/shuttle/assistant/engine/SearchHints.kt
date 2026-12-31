@@ -12,6 +12,9 @@ package app.shuttle.assistant.engine
  */
 object SearchHints {
 
+    private const val CURRENCY = "usd|us dollars?|dollars?|bucks|eur|euros?|gbp|pounds? sterling|quid|jpy|yen|cad|canadian dollars?|" +
+        "aud|australian dollars?|mxn|pesos?|inr|rupees?|cny|rmb|yuan|chf|swiss francs?|francs?|krw|won|bitcoins?|btc|eth|ethereum"
+
     private val currentPatterns = listOf(
         "\\b(?:latest|newest|most recent|current(?:ly)?|right now|nowadays|these days|this (?:week|month|year|season|weekend))\\b",
         "\\b(?:today'?s|tonight'?s|yesterday'?s|recent(?:ly)?|news|headlines|breaking)\\b",
@@ -21,6 +24,9 @@ object SearchHints {
         "\\b(?:still (?:alive|open|available|running|the)|is .+ still)\\b",
         "\\bwho (?:is|'s) the (?:current )?(?:president|prime minister|ceo|mayor|governor|king|queen|pope|chancellor|leader|head coach|coach|owner|champion)\\b",
         "\\b(?:election|polls?|inflation|interest rates?|unemployment rate|gas prices?)\\b",
+        // Money from one currency to another: rates change daily, so never from memory.
+        "\\b(?:$CURRENCY)\\s+(?:in|to|into|as)\\s+(?:$CURRENCY|pounds)\\b|\\bhow many (?:$CURRENCY|pounds) (?:is|are|for|in)\\s+\\$?\\d",
+        "\\$\\d+(?:\\.\\d+)?\\s+(?:in|to|into)\\s+(?:$CURRENCY|pounds)\\b",
         "\\b20(?:2[4-9]|3\\d)\\b",
         "\\b(?:open|close|opening hours|hours) (?:today|tonight|now|on)\\b",
         "\\bwhen (?:does|is|do|will) .+ (?:start|open|close|air|premiere|play|come out|release)\\b",

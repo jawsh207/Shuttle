@@ -26,7 +26,7 @@ object InstantAnswers {
         val s = clean(input)
         if (s.isEmpty()) return null
         // Dates before sums, or 11/28/2026 would be divided out.
-        return worldClock(s, now, use24h) ?: DateMath.answer(s, now.toLocalDate()) ?: convert(s) ?: calculate(s)
+        return worldClock(s, now, use24h) ?: TimeMath.answer(s, now, use24h) ?: DateMath.answer(s, now.toLocalDate()) ?: convert(s) ?: calculate(s)
     }
 
     /** [answer] again for "are you sure?", saying it's exact, with a date sum's working ([DateMath.working]). */
@@ -50,23 +50,58 @@ object InstantAnswers {
         "squared" to "^2", "cubed" to "^3", "and" to "+",
     )
 
-    /** "15% of 80", "12 times 7", "(3 + 4) * 2", "square root of 2", "20 percent off 50". */
+    private val money = Regex("\\$|\\b(?:dollars?|bucks)\\b")
+
+    /**
+     * "15% of 80", "12 times 7", "(3 + 4) * 2", "square root of 2", "20 percent off 50", and the
+     * same with dollars ("a 20% tip on $45", "$80 plus 8% tax", "split $120 4 ways"), shown as
+     * money.
+     */
     fun calculate(question: String): String? {
+        val isMoney = money.containsMatchIn(question)
+        val answer = sum(question.replace(Regex("\\$\\s*"), "").replace(Regex("\\s*\\b(?:dollars?|bucks)\\b"), "").trim()) ?: return null
+        val (value, text) = answer
+        return if (isMoney && value != null) String.format(Locale.US, "$%,.2f", value) + text else text.ifEmpty { format(value!!) }
+    }
+
+    /** The value, or (null, a sentence) for answers that aren't one number. */
+    private fun sum(question: String): Pair<Double?, String>? {
         var s = question
             .replace(Regex("^(?:what(?:'s| is)|whats|calculate|compute|how much is|what does|work out|solve)\\s+"), "")
             .replace(Regex("\\s+(?:equal|equals|make|come to)$"), "")
             .replace(Regex("^=\\s*|\\s*=$"), "")
             .trim()
-        // Percentages first: "15% of 80", "20 percent off 50", "a 20% tip on 45".
-        Regex("^(?:an?\\s+)?(\\d+(?:\\.\\d+)?)\\s*(?:%|percent)\\s+(of|off|tip on|tip for|more than|on top of)\\s+(\\d+(?:\\.\\d+)?)$").find(s)?.let { m ->
+        val n = "(\\d+(?:\\.\\d+)?)"
+        // Percentages first: "15% of 80", "20 percent off 50", "a 20% tip on 45", "8% tax on 80".
+        Regex("^(?:an?\\s+)?$n\\s*(?:%|percent)\\s+(of|off|tip on|tip for|tax on|tax for|more than|on top of|less than)\\s+$n$").find(s)?.let { m ->
             val p = m.groupValues[1].toDouble() / 100
             val base = m.groupValues[3].toDouble()
             val value = when (m.groupValues[2]) {
-                "of", "tip on", "tip for" -> base * p
-                "off" -> base * (1 - p)
+                "of", "tip on", "tip for", "tax on", "tax for" -> base * p
+                "off", "less than" -> base * (1 - p)
                 else -> base * (1 + p)
             }
-            return format(value)
+            return value to ""
+        }
+        // "80 plus 8% tax", "45 plus 20 percent", "200 minus 15%": the percentage is of the first.
+        Regex("^$n\\s+(plus|with|and|\\+|minus|less|-)\\s+(?:an?\\s+)?$n\\s*(?:%|percent)(?:\\s+(?:tax|tip|vat|sales tax|gratuity|discount|off))?$").find(s)?.let { m ->
+            val base = m.groupValues[1].toDouble()
+            val p = m.groupValues[3].toDouble() / 100
+            return (if (m.groupValues[2] in setOf("minus", "less", "-")) base * (1 - p) else base * (1 + p)) to ""
+        }
+        // "tip on 45": the usual choices.
+        Regex("^(?:the\\s+|a\\s+)?tip (?:on|for)\\s+(?:a\\s+)?$n(?:\\s+(?:bill|check|meal|tab))?$").find(s)?.let { m ->
+            val base = m.groupValues[1].toDouble()
+            fun c(p: Int) = String.format(Locale.US, "%d%%: $%,.2f (total $%,.2f)", p, base * p / 100, base * (1 + p / 100.0))
+            return null to "Tip on ${String.format(Locale.US, "$%,.2f", base)}:\n\n- ${c(15)}\n- ${c(18)}\n- ${c(20)}"
+        }
+        // "split 120 4 ways", "120 split between 3 people", "divide 90 by 4 people".
+        Regex("^(?:split|divide)\\s+$n\\s+(?:(\\d+)\\s+ways|(?:between|among|by|for)\\s+(\\d+)(?:\\s+(?:people|of us|persons|ways))?)$|^$n\\s+split\\s+(?:(\\d+)\\s+ways|(?:between|among)\\s+(\\d+)(?:\\s+(?:people|of us|persons))?)$").find(s)?.let { m ->
+            val g = m.groupValues
+            val total = (g[1].ifEmpty { g[4] }).toDouble()
+            val people = listOf(g[2], g[3], g[5], g[6]).first { it.isNotEmpty() }.toInt()
+            if (people == 0) return null
+            return total / people to " each"
         }
         s = s.replace(Regex("(?:the\\s+)?square root of\\s+"), "√").replace(Regex("(\\d)\\s*%"), "$1/100")
         for ((w, op) in words) s = s.replace(Regex("(?<![a-z])${Regex.escape(w)}(?![a-z])"), " $op ")
@@ -75,8 +110,8 @@ object InstantAnswers {
         // Something has to be worked out: "42" alone isn't a sum.
         if (!Regex("[+\\-*/^√]").containsMatchIn(s.removePrefix("-"))) return null
         val value = runCatching { Expression(s).parse() }.getOrNull() ?: return null
-        if (value.isNaN() || value.isInfinite()) return if (Regex("/0(?![.\\d])").containsMatchIn(s)) "You can't divide by zero." else null
-        return format(value)
+        if (value.isNaN() || value.isInfinite()) return if (Regex("/0(?![.\\d])").containsMatchIn(s)) null to "You can't divide by zero." else null
+        return value to ""
     }
 
     /** A small recursive-descent evaluator: + - * / ^ √, brackets, unary minus. */
@@ -269,6 +304,12 @@ object InstantAnswers {
         "thailand" to "Asia/Bangkok", "vietnam" to "Asia/Ho_Chi_Minh", "philippines" to "Asia/Manila",
         "indonesia" to "Asia/Jakarta", "australia" to "Australia/Sydney", "new zealand" to "Pacific/Auckland",
         "nz" to "Pacific/Auckland", "utc" to "UTC", "gmt" to "GMT",
+        // Zone abbreviations, for "3pm EST in London". IST is India's, the commoner meaning here.
+        "est" to "America/New_York", "edt" to "America/New_York", "et" to "America/New_York",
+        "cst" to "America/Chicago", "cdt" to "America/Chicago", "ct" to "America/Chicago",
+        "mst" to "America/Denver", "mdt" to "America/Denver", "mt" to "America/Denver",
+        "pst" to "America/Los_Angeles", "pdt" to "America/Los_Angeles", "pt" to "America/Los_Angeles",
+        "bst" to "Europe/London", "cet" to "Europe/Paris", "jst" to "Asia/Tokyo", "ist" to "Asia/Kolkata", "aest" to "Australia/Sydney",
     )
 
     /** Every zone by its city, from the zone database: "Asia/Tokyo" → "tokyo". */
@@ -277,8 +318,9 @@ object InstantAnswers {
             .associateBy { it.substringAfterLast('/').replace('_', ' ').lowercase() }
     }
 
-    private fun zone(place: String): ZoneId? {
-        val p = place.trim().removePrefix("the ").removeSuffix(" time").removeSuffix(" right now").removeSuffix(" now").trim()
+    /** A place's zone. Also used by [TimeMath]. */
+    fun zone(place: String): ZoneId? {
+        val p = place.trim().removePrefix("the ").removeSuffix(" right now").removeSuffix(" now").removeSuffix(" time").trim()
         val id = places[p] ?: cities[p] ?: return null
         return runCatching { ZoneId.of(id) }.getOrNull()
     }
@@ -295,9 +337,12 @@ object InstantAnswers {
             0 -> ""
             else -> " " + there.format(DateTimeFormatter.ofPattern("EEEE", Locale.US))
         }
-        val name = place.trim().removePrefix("the ").split(' ').joinToString(" ") { w ->
-            if (w.length <= 3 && w in setOf("uk", "uae", "nyc", "la", "dc", "nz", "utc", "gmt")) w.uppercase() else w.replaceFirstChar { it.uppercase() }
-        }
-        return "It's $time$day in $name."
+        return "It's $time$day in ${placeName(place)}."
     }
+
+    private val abbreviations = setOf("uk", "uae", "nyc", "la", "dc", "nz", "utc", "gmt", "est", "edt", "cst", "cdt", "mst", "mdt", "pst", "pdt", "bst", "cet", "jst", "ist", "aest", "et", "ct", "mt", "pt")
+
+    /** How to show a place said in lower case: "Sydney", "UK"; "right now" and "time" dropped. */
+    fun placeName(place: String): String = place.trim().removePrefix("the ").removeSuffix(" right now").removeSuffix(" now").removeSuffix(" time").trim()
+        .split(' ').joinToString(" ") { w -> if (w in abbreviations) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
 }

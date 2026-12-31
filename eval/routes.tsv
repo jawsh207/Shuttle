@@ -219,3 +219,20 @@ are you sure	instant	instant: what's 15% of 80
 remind me in 30 days to renew my passport	run set_reminder
 28 days later	model
 double check your answer	model	model: Paris is the capital of France.
+how many days until easter	instant
+when is mother's day	instant
+is 2028 a leap year	instant
+what year is it	instant
+how old is someone born in 1990	instant
+what time will it be in 90 minutes	instant
+how long until 5pm	instant
+what time is 3pm eastern in london	instant
+what's the time difference between new york and tokyo	instant
+what's a 20% tip on $45	instant
+split $120 four ways	instant
+what's $80 plus 8% tax	instant
+what's 100 yen in dollars	model presearch
+convert 100 usd to euros	model presearch
+set a timer for 90 minutes	run set_timer
+remind me in 2 hours to call mom	run set_reminder
+how long to boil an egg	model !presearch

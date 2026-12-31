@@ -53,4 +53,11 @@ class SearchHintsTest {
         assertFalse(SearchHints.refersBack("GrapheneOS"))
         assertEquals("who won the Super Bowl", SearchHints.queryFor("Hey Shuttle, can you tell me who won the Super Bowl?"))
     }
+
+    @Test
+    fun currencyConversionsAreCurrent() {
+        listOf("what's 100 yen in dollars", "convert 100 usd to euros", "how many euros is 50 dollars", "$100 in euros", "50 euros in pounds")
+            .forEach { assertTrue(it, SearchHints.isCurrent(it)) }
+        assertFalse(SearchHints.isCurrent("10 stone in pounds"))
+    }
 }
