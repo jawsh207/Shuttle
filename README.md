@@ -56,13 +56,13 @@ nothing is sent anywhere.
 | Reminders | "remind me to call Mom at 6", "remind me tomorrow to take out the trash", "remind me in 20 minutes to check the oven", "remind me every 4 hours to take my meds", "remind me to take my medicine twice a day", "remind me to stretch every weekday at 3pm" |
 | Calendar | "what's on my calendar today?", "what do I have Friday?", "am I free next Monday?", "add dentist to my calendar Friday at 3" |
 | Messages | "read my notifications", "any new messages?", "what did Sam say?", "reply to Sam saying on my way" |
-| Weather | "what's the weather?", "weather in Paris tomorrow", "is it going to rain?", "forecast this week" |
+| Weather | "what's the weather?", "weather in Paris tomorrow", "is it going to rain?", "forecast this week", "when is sunset?" (worked out on the phone) |
 | Phone | "take a screenshot", "lock the phone", "go to the home screen", "show recent apps", "power menu" |
 | Settings | "open battery settings", "Bluetooth settings", "app info for Signal" |
 | Camera | "take a picture", "take a selfie", "record a video" |
 | Contacts and email | "what's Sam's number?", "when is Alex's birthday?", "email Sam about dinner saying see you at 7" |
 | Notes | "add milk to my shopping list", "take a note that the code is 4512", "note to self: buy stamps" |
-| Quick answers | "what's 15% of 80?", "5 miles in km", "how many cups in a litre?", "what time is it in Tokyo?", "30 days after 11/28/2026", "how many days until Christmas?", "what day of the week is July 4, 2027?", "when is Easter?", "a 20% tip on $45", "what time will it be in 90 minutes?", "3pm Eastern in London" |
+| Quick answers | "what's 15% of 80?", "5 miles in km", "how many cups in a litre?", "what time is it in Tokyo?", "30 days after 11/28/2026", "how many days until Christmas?", "what day of the week is July 4, 2027?", "when is Easter?", "a 20% tip on $45", "what time will it be in 90 minutes?", "3pm Eastern in London", "what percent is 30 of 120?", "2026 in Roman numerals", "flip a coin", "monthly payment on a $300,000 mortgage at 6% for 30 years" |
 | Apps and places | "open camera", "navigate to the library" |
 | Status | "battery", "what time is it", "what's the date" |
 | Is it on? | "is Wi-Fi on?", "am I on silent?", "is the flashlight still on?", "what's the volume at?", "what's on?" |

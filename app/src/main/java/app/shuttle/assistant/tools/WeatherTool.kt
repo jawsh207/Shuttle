@@ -9,6 +9,7 @@ import android.os.Looper
 import app.shuttle.assistant.engine.Access
 import app.shuttle.assistant.engine.Places
 import app.shuttle.assistant.engine.Source
+import app.shuttle.assistant.engine.Sun
 import app.shuttle.assistant.engine.ToolCall
 import app.shuttle.assistant.engine.ToolResult
 import app.shuttle.assistant.engine.Weather
@@ -34,6 +35,8 @@ import java.util.concurrent.TimeUnit
  * - **The forecast.** Places in the US use the National Weather Service; everywhere else, or
  *   if it doesn't answer, MET Norway. Only the coordinates are sent. On GrapheneOS the Network
  *   permission has to be on, as for web search.
+ * - **Sunrise and sunset** (`what=sun`, set only by the quick rules) are worked out on the
+ *   phone ([Sun]): nothing is sent, and a named place comes from the offline list.
  */
 internal object WeatherTool {
 
@@ -48,7 +51,7 @@ internal object WeatherTool {
         val app = context.applicationContext
         worker.execute {
             val result = try {
-                fetch(app, place, call.arg("day") ?: "today")
+                if (call.arg("what") == "sun") sun(app, place, call.arg("day") ?: "today") else fetch(app, place, call.arg("day") ?: "today")
             } catch (e: java.io.IOException) {
                 ToolResult.Failed("I couldn't reach the weather service. Check your connection (on GrapheneOS, Shuttle's Network permission).")
             } catch (e: Exception) {
@@ -67,6 +70,36 @@ internal object WeatherTool {
         context.assets.open("places/cities.tsv").bufferedReader().useLines { lines ->
             Places.find(name, lines, countries(context), Locale.getDefault().country.ifEmpty { "US" })
         }
+
+    /** Sunrise and sunset for a day, here or in a named place, without the network. */
+    private fun sun(context: Context, placeName: String?, dayArg: String): ToolResult {
+        val lat: Double
+        val lon: Double
+        val shownName: String
+        val zone: ZoneId
+        if (placeName != null) {
+            val p = findPlace(context, placeName) ?: return ToolResult.Failed("I couldn't find a place called $placeName.")
+            lat = p.latitude
+            lon = p.longitude
+            shownName = p.display(countries(context))
+            zone = runCatching { ZoneId.of(p.zone) }.getOrDefault(ZoneId.systemDefault())
+        } else {
+            val here = locate(context)
+                ?: return ToolResult.Failed("I couldn't tell where you are. Check that Location is on, or name a place: \"sunset in Boston\".")
+            lat = here.latitude
+            lon = here.longitude
+            shownName = "your area"
+            zone = ZoneId.systemDefault()
+        }
+        val today = LocalDate.now(zone)
+        val day = if (dayArg == "today" || dayArg == "week") today else When.day(dayArg, today) ?: today
+        val dayName = when (day) {
+            today -> "today"
+            today.plusDays(1) -> "tomorrow"
+            else -> "on " + day.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US))
+        }
+        return ToolResult.Done(Sun.report(Sun.times(lat, lon, day, zone), shownName, dayName, android.text.format.DateFormat.is24HourFormat(context)))
+    }
 
     private fun fetch(context: Context, placeName: String?, dayArg: String): ToolResult {
         // Where: a named place from the offline list, or the phone's location.

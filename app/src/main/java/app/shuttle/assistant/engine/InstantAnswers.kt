@@ -26,7 +26,7 @@ object InstantAnswers {
         val s = clean(input)
         if (s.isEmpty()) return null
         // Dates before sums, or 11/28/2026 would be divided out.
-        return worldClock(s, now, use24h) ?: TimeMath.answer(s, now, use24h) ?: DateMath.answer(s, now.toLocalDate()) ?: convert(s) ?: calculate(s)
+        return worldClock(s, now, use24h) ?: TimeMath.answer(s, now, use24h) ?: DateMath.answer(s, now.toLocalDate()) ?: Numbers.answer(s) ?: convert(s) ?: calculate(s)
     }
 
     /** [answer] again for "are you sure?", saying it's exact, with a date sum's working ([DateMath.working]). */
@@ -209,6 +209,7 @@ object InstantAnswers {
         Unit("speed", 1 / 3.6, listOf("kph", "kmh", "km/h", "kilometers per hour", "kilometres per hour"), "km/h"),
         Unit("speed", 0.514444, listOf("knot", "knots"), "knots"),
         // Data (bytes)
+        Unit("data", 1.0, listOf("byte", "bytes", "b"), "bytes"),
         Unit("data", 1e3, listOf("kb", "kilobyte", "kilobytes"), "KB"),
         Unit("data", 1e6, listOf("mb", "megabyte", "megabytes"), "MB"),
         Unit("data", 1e9, listOf("gb", "gigabyte", "gigabytes"), "GB"),
@@ -219,6 +220,7 @@ object InstantAnswers {
         Unit("time", 3600.0, listOf("hour", "hours", "hr", "hrs"), "hours"),
         Unit("time", 86400.0, listOf("day", "days"), "days"),
         Unit("time", 604800.0, listOf("week", "weeks"), "weeks"),
+        Unit("time", 31_536_000.0, listOf("year", "years", "yr", "yrs"), "years"),
         // Temperature (handled apart)
         Unit("temperature", 0.0, listOf("c", "°c", "celsius", "centigrade", "degrees c", "degrees celsius"), "°C"),
         Unit("temperature", 0.0, listOf("f", "°f", "fahrenheit", "degrees f", "degrees fahrenheit"), "°F"),
@@ -237,9 +239,48 @@ object InstantAnswers {
 
     private const val NUM = "(-?\\d+(?:\\.\\d+)?|an?|one)"
 
+    private val races = mapOf("5k" to 5.0, "10k" to 10.0, "half marathon" to 21.0975, "marathon" to 42.195)
+
+    /**
+     * "5'10 in cm", "5 feet 10 inches to cm", "180 cm in feet" (as feet and inches), "30 mpg to
+     * l/100km", "how far is a 5k in miles".
+     */
+    private fun special(s: String): String? {
+        Regex("^(\\d)\\s*(?:'|ft|feet|foot)\\s*(?:(\\d{1,2}(?:\\.\\d+)?)\\s*(?:\"|''|in|inch|inches)?)?\\s+(?:in|to|into)\\s+(cm|centimeters?|centimetres?|m|meters?|metres?)$").find(s)?.let { m ->
+            val inches = m.groupValues[1].toDouble() * 12 + (m.groupValues[2].toDoubleOrNull() ?: 0.0)
+            val cm = inches * 2.54
+            val shown = "${m.groupValues[1]} ft ${m.groupValues[2].ifEmpty { "0" }} in"
+            return if (m.groupValues[3].startsWith("c")) "$shown is ${format(round(cm * 10) / 10)} cm." else "$shown is ${format(round(cm) / 100)} m."
+        }
+        Regex("^$NUM\\s*(cm|centimeters?|centimetres?|m|meters?|metres?)\\s+(?:in|to|into)\\s+(?:feet|ft|feet and inches)$").find(s)?.let { m ->
+            val v = m.groupValues[1].toDoubleOrNull() ?: return null
+            val cm = if (m.groupValues[2].startsWith("c")) v else v * 100
+            val inches = cm / 2.54
+            var ft = (inches / 12).toInt()
+            var rest = round((inches - ft * 12) * 10) / 10
+            if (rest >= 12) { ft += 1; rest -= 12 }
+            return "${format(v)} ${if (m.groupValues[2].startsWith("c")) "cm" else "m"} is $ft ft ${format(rest)} in."
+        }
+        Regex("^$NUM\\s*mpg\\s+(?:in|to|into)\\s+(?:l|liters?|litres?)\\s*(?:/|per)\\s*100\\s*km$").find(s)?.let { m ->
+            val mpg = m.groupValues[1].toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+            return "${format(mpg)} mpg (US) is ${format(round(235.215 / mpg * 10) / 10)} L/100 km."
+        }
+        Regex("^$NUM\\s*(?:l|liters?|litres?)\\s*(?:/|per)\\s*100\\s*km\\s+(?:in|to|into)\\s+mpg$").find(s)?.let { m ->
+            val l = m.groupValues[1].toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+            return "${format(l)} L/100 km is ${format(round(235.215 / l * 10) / 10)} mpg (US)."
+        }
+        Regex("^(?:how far is |how long is |how many (?:miles|km|kilometers|kilometres) is )?(?:an?\\s+)?(5k|10k|half marathon|marathon)(?:\\s+(?:in|to)\\s+(miles|km|kilometers|kilometres))?$").find(s)?.let { m ->
+            val km = races.getValue(m.groupValues[1])
+            if (m.groupValues[2].isEmpty() && !s.startsWith("how")) return null
+            return "A ${m.groupValues[1]} is ${format(km)} km (${format(significant(km * 1000 / 1609.344))} miles)."
+        }
+        return null
+    }
+
     /** "5 miles in km", "convert 2 cups to ml", "how many ounces in a pound", "70 f to c". */
     fun convert(question: String): String? {
-        val s = question.replace(Regex("^(?:what(?:'s| is| are)|whats|convert)\\s+"), "").trim()
+        val s = question.replace(Regex("^(?:what(?:'s| is| are)|whats|convert|how tall is)\\s+"), "").trim()
+        special(s)?.let { return it }
         val (amount, from, to) = Regex("^how many\\s+(.+?)\\s+(?:are\\s+)?(?:in|per)\\s+$NUM?\\s*(.+?)(?:\\s+are there)?$").find(s)?.let { m ->
             Triple(m.groupValues[2].ifEmpty { "1" }, m.groupValues[3], m.groupValues[1])
         } ?: Regex("^$NUM\\s*(.+?)\\s+(?:in|to|into|as|in to)\\s+(.+)$").find(s)?.let { m ->
@@ -257,7 +298,13 @@ object InstantAnswers {
         }
         val shownFrom = if (a.kind == "temperature") "${format(value)}${a.shown}" else "${format(value)} ${named(a.shown, value)}"
         val shownTo = if (b.kind == "temperature") "${format(round(result * 10) / 10)}${b.shown}" else "${format(significant(result))} ${named(b.shown, significant(result))}"
-        return "$shownFrom is $shownTo."
+        // The two easy-to-misread ones say what they mean.
+        val note = when {
+            a.shown == "years" || b.shown == "years" -> " (a 365-day year)"
+            a.kind == "data" && (a.shown == "bytes" || b.shown == "bytes") -> " (computers often count 1,024 bytes to a KB)"
+            else -> ""
+        }
+        return "$shownFrom is $shownTo$note."
     }
 
     /** "1 pound", "1 inch", "2 pounds". */
@@ -265,7 +312,7 @@ object InstantAnswers {
         "inches" -> "inch"
         "feet" -> "foot"
         "miles", "yards", "pounds", "ounces", "litres", "cups", "gallons", "quarts", "pints",
-        "seconds", "minutes", "hours", "days", "weeks", "acres", "hectares" -> plural.removeSuffix("s")
+        "seconds", "minutes", "hours", "days", "weeks", "years", "acres", "hectares", "bytes" -> plural.removeSuffix("s")
         else -> plural
     }
 

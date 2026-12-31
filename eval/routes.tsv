@@ -236,3 +236,20 @@ convert 100 usd to euros	model presearch
 set a timer for 90 minutes	run set_timer
 remind me in 2 hours to call mom	run set_reminder
 how long to boil an egg	model !presearch
+what percent is 30 of 120	instant
+what's half of 350	instant
+what is 7 factorial	instant
+average of 4 8 15 16 23 42	instant
+what's 0.75 as a fraction	instant
+what is 2026 in roman numerals	instant
+how many r's in strawberry	instant
+monthly payment on a 300000 mortgage at 6% for 30 years	instant
+flip a coin	instant
+roll 2 dice	instant
+pick a random number between 1 and 100	instant
+5'10 in cm	instant
+how many seconds in a year	instant
+when is sunset	run weather
+when does the sun set in paris	run weather
+how do you spell necessary	model
+how many grams in a cup of flour	model

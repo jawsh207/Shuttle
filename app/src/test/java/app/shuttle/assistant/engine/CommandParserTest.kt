@@ -653,4 +653,12 @@ class CommandParserTest {
         assertEquals(8, repeat("remind me to drink 8 glasses of water a day")?.times?.size)
         assertEquals("on friday", CommandParser.parse("remind me to call mom on friday")?.args?.get("when"))
     }
+
+    @Test
+    fun sunriseAndSunset() {
+        assertEquals(ToolCall("weather", mapOf("day" to "today", "what" to "sun")), CommandParser.parse("when is sunset"))
+        assertEquals(ToolCall("weather", mapOf("day" to "tomorrow", "what" to "sun")), CommandParser.parse("what time is sunrise tomorrow"))
+        assertEquals(ToolCall("weather", mapOf("place" to "paris", "day" to "today", "what" to "sun")), CommandParser.parse("when does the sun set in paris"))
+        assertEquals(ToolCall("weather", mapOf("day" to "today", "what" to "sun")), CommandParser.parse("when does it get dark"))
+    }
 }

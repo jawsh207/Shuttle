@@ -380,7 +380,9 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   otherwise the biggest match wins with a strong lean toward the user's own country.
   Without a place, the phone's approximate location is used, rounded to about a kilometre.
   Only coordinates are sent. Units follow the region. It runs in the background with a card
-  that fills in.
+  that fills in. Sunrise and sunset ("when is sunset", "sunrise tomorrow in Paris") come from
+  the same tool but are worked out on the phone (`engine/Sun.kt`), so nothing is sent; the
+  weather services don't give them.
 - **Settings shortcuts, camera, contacts, email, notes** (`tools/Shortcuts.kt`): settings
   pages by name (`engine/SettingsPages.kt`) and any app's App info; the camera for a photo,
   selfie or video; a contact's number, email, address or birthday; an email started in the
@@ -420,7 +422,11 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   days until Christmas", "what day of the week is July 4, 2027", leap years, days in a month,
   the week number, ages, and holidays that move, such as Easter, Thanksgiving and Mother's Day)
   and clock sums (`engine/TimeMath.kt`: "what time will it be in 90 minutes", "how long until
-  5pm", "3pm Eastern in London", the time difference between two places), answered before the model
+  5pm", "3pm Eastern in London", the time difference between two places), and more with one
+  right answer (`engine/Numbers.kt`: "what percent is 30 of 120", "half of 350", factorials,
+  averages, rounding, fractions, Roman numerals, letter counts, loan payments and compound
+  interest, heights in feet and inches, and a coin, dice or a random number, which a model
+  can't really pick), answered before the model
   (which is slower and gets sums and dates wrong). Only a question it fully understands is
   answered there. Dates with slashes are read month first, and a date without a year is its
   next occurrence (its last one after "since"). "Are you sure?", "double check" or "you're
@@ -545,6 +551,8 @@ timers are created in your own clock app, which rings them.
 | `engine/InstantAnswers.kt` | Arithmetic, unit conversions, time elsewhere |
 | `engine/DateMath.kt` | Calendar sums: days after a date, days until, day of the week, holidays, ages |
 | `engine/TimeMath.kt` | Clock sums: time in N minutes, time until, time zone conversions |
+| `engine/Numbers.kt` | Shares, fractions, Roman numerals, letter counts, loans, coin and dice |
+| `engine/Sun.kt` | Sunrise and sunset, worked out on the phone |
 | `engine/Weather.kt` | National Weather Service and MET Norway answers; the weather report |
 | `engine/Places.kt` | Finding a named place in the offline place list |
 | `app/src/main/assets/places/` | The place list: towns of 1,000+ people from GeoNames, with region, country, coordinates and time zone |

@@ -657,6 +657,11 @@ object CommandParser {
         add(Rule("(?:enter|start|toggle|open|use|go\\s+into|turn\\s+on)?\\s*split[\\s-]?screen(?:\\s+mode)?|split\\s+the\\s+screen") { phoneAction("split_screen") })
 
         // Weather.
+        // Sunrise and sunset: the weather tool works them out on the phone ("what=sun").
+        add(Rule("(?:what\\s+time\\s+(?:is|'s)|when\\s+(?:is|'s)|what's|what\\s+is|whats|when's|time\\s+of)?\\s*(?:the\\s+)?(sunrise|sunset|sun\\s*rise|sun\\s*set|dawn|dusk)(?:\\s+time)?(.*)|(?:when|what\\s+time)\\s+(?:does|will)\\s+(?:the\\s+)?sun\\s+(?:come\\s+up|go\\s+down|rise|set)(.*)|(?:when|what\\s+time)\\s+(?:does|will)\\s+it\\s+get\\s+(?:dark|light)(.*)|how\\s+(?:much|many\\s+hours\\s+of)\\s+daylight(?:\\s+(?:is\\s+there|are\\s+there|do\\s+we\\s+have|left))?(.*)") { m ->
+            val rest = listOf(m.groupValues[2], m.groupValues[3], m.groupValues[4], m.groupValues[5]).firstOrNull { it.isNotBlank() }.orEmpty()
+            weatherCall(rest)?.let { ToolCall("weather", it.args + ("what" to "sun")) }
+        })
         add(Rule("(?:what's|what\\s+is|whats|how's|how\\s+is|hows|check|tell\\s+me|give\\s+me|show\\s+me|get)?\\s*(?:the\\s+)?(?:weather|forecast|weather\\s+forecast|temperature|temp)(?:\\s+(?:like|report|going\\s+to\\s+be|be\\s+like))?(.*)") { weatherCall(it.groupValues[1]) })
         add(Rule("(?:is|will)\\s+it\\s+(?:going\\s+to\\s+|gonna\\s+)?(?:be\\s+)?(?:rain|raining|snow|snowing|sunny|cold|hot|warm|windy|cloudy|stormy|nice)(?:\\s+out(?:side)?)?(.*)") { weatherCall(it.groupValues[1]) })
         add(Rule("(?:do|will|should)\\s+i\\s+(?:need|bring|take|wear)\\s+(?:an?\\s+)?(?:umbrella|jacket|coat|sweater|raincoat|sunscreen)(.*)") { weatherCall(it.groupValues[1]) })
