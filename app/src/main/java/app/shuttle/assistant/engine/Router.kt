@@ -53,7 +53,8 @@ object Router {
          * [think]: think briefly first, the request sounding like the phone ([ThinkHints]), and
          * [remind]: with the reminder to act. [mayDefer]: a short question, searched instead if
          * the answer starts "I don't have real-time information". [doseNote]: [HealthSafety.DOSE_NOTE] goes under it.
-         * [recheck]: "are you sure?" about its last answer, asked to check it quietly and reply
+         * [topic]: a question about a thing, so "I'm not familiar with…" or "could you clarify"
+         * also means search ([SearchHints.isDeferralStart]). [recheck]: "are you sure?" about its last answer, asked to check it quietly and reply
          * in a sentence or two ([ModelPrompts.asked]).
          */
         data class Model(
@@ -63,6 +64,7 @@ object Router {
             val mayDefer: Boolean = false,
             val doseNote: Boolean = false,
             val recheck: Boolean = false,
+            val topic: Boolean = false,
         ) : Route
         /** "Continue", "next": carry on with the model's answer. */
         data object ModelFollowUp : Route
@@ -133,11 +135,14 @@ object Router {
             // Plainly about now (news, scores, prices, who holds an office): search first rather
             // than let the model guess. Only short questions: for a longer message the model
             // decides, and writes the search words itself.
-            presearch = if (short && SearchHints.isCurrent(asked)) SearchHints.queryFor(asked) else null,
+            // A bare topic ("serverless nostr relay") is searched too: typed like that, it's a
+            // search, and the model often doesn't know a niche one.
+            presearch = if (short && (SearchHints.isCurrent(asked) || SearchHints.isBareTopic(asked))) SearchHints.queryFor(asked) else null,
             think = think,
             remind = think && ThinkHints.shouldRemind(asked, before.afterCommand),
             mayDefer = short,
             doseNote = HealthSafety.isDoseQuestion(asked),
+            topic = SearchHints.isTopic(asked),
         )
     }
 }

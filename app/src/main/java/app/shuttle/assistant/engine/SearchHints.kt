@@ -80,10 +80,60 @@ object SearchHints {
      * its first few hundred characters only. Stricter than [isDeferral]: advice like "check
      * with your doctor" early in a real answer doesn't count.
      */
-    fun isDeferralStart(partial: String): Boolean {
+    fun isDeferralStart(partial: String, topic: Boolean = false): Boolean {
         val a = partial.take(400).lowercase().replace('’', '\'').trim()
         if (a.isEmpty()) return false
-        return offers.any { it in a } || earlyDeferrals.any { it in a } || apology.containsMatchIn(a)
+        return offers.any { it in a } || earlyDeferrals.any { it in a } || apology.containsMatchIn(a) ||
+            (topic && unsure.containsMatchIn(a))
+    }
+
+    /**
+     * "I don't have enough information to understand…", "Could you clarify…", "I'm not familiar
+     * with…": the model not knowing a topic, said its own way. A search, but only for a topic
+     * ([isTopic]); asked to clarify a phone request, it may really need to know more.
+     */
+    private val unsure = Regex(
+        "^(?:i'm sorry,?\\s+|sorry,?\\s+)?(?:i\\s+(?:don't|do not)\\s+have\\s+(?:enough|any|much|specific|detailed)\\s+information|" +
+            "i\\s+(?:don't|do not)\\s+(?:know|recogni[sz]e|understand)\\s+(?:what|the\\s+term|this|that|\"|which)|" +
+            "i'm\\s+not\\s+(?:familiar|sure\\s+what|aware\\s+of|certain\\s+what)|i\\s+am\\s+not\\s+(?:familiar|sure\\s+what|aware)|" +
+            "could\\s+you\\s+(?:please\\s+)?(?:clarify|provide\\s+more|give\\s+(?:me\\s+)?more|tell\\s+me\\s+more|explain\\s+what)|" +
+            "can\\s+you\\s+(?:please\\s+)?(?:clarify|provide\\s+more|give\\s+(?:me\\s+)?more)|it(?:'s|\\s+is)\\s+(?:not\\s+clear|unclear)\\s+what)",
+    )
+
+    private val notTopic = Regex(
+        "\\b(?:i|i'm|im|i've|me|my|mine|we|us|our|you|your|it|this|that|please|thanks|thank|" +
+            "what|who|whom|whose|why|how|when|where|which|is|are|was|were|am|be|do|does|did|can|could|should|would|will|shall|may|might|" +
+            "tell|explain|write|make|give|show|help|find|turn|set|open|play|call|text|send|remind|translate|summari[sz]e|compare|list|" +
+            "describe|draft|create|suggest|recommend|let's|lets|hi|hello|hey|ok|okay|lol|haha|cool|nice|great|yes|no|yeah|yep|nope|" +
+            "sure|wow|hmm|bye|goodbye|morning|night|sorry|" +
+            // Verbs that make it a sentence, not a topic: "the eggs need boiling".
+            "need|needs|want|wants|like|likes|love|hate|feel|feels|think|know|going|gonna|got|get|have|has|had|keep|keeps|" +
+            "won't|can't|don't|doesn't|isn't|aren't|wasn't)\\b",
+    )
+
+    /**
+     * A bare topic typed as into a search engine: "serverless nostr relay", "james webb
+     * telescope". Up to six words with no question, request or person in them. Searched first,
+     * since the model often doesn't know a niche topic and says so, or asks what's meant.
+     */
+    fun isBareTopic(asked: String): Boolean {
+        val s = asked.trim().lowercase().replace('’', '\'').removeSuffix("?").removeSuffix(".").trim()
+        if (s.isEmpty() || s.length > 60 || Regex("[0-9=+*/^%$]").containsMatchIn(s)) return false
+        val words = s.split(Regex("\\s+"))
+        if (words.size > 6 || words.any { !it.matches(Regex("[\\p{L}'&-]+")) }) return false
+        return !notTopic.containsMatchIn(s)
+    }
+
+    /**
+     * A question about a thing, rather than a request or a chat: a bare topic, or "what is X",
+     * "who is X", "tell me about X", "explain X". When the model doesn't know one, it's searched.
+     */
+    fun isTopic(asked: String): Boolean {
+        val s = asked.trim().lowercase().replace('’', '\'')
+        if (isBareTopic(s)) return true
+        return s.split(Regex("\\s+")).size <= 12 &&
+            Regex("^(?:what(?:'s|\\s+is|\\s+are|\\s+was)|whats|who(?:'s|\\s+is|\\s+was|\\s+are)|tell\\s+me\\s+about|explain|define|what\\s+does\\s+.+\\s+mean|have\\s+you\\s+heard\\s+of|do\\s+you\\s+know\\s+(?:about|what))\\b").containsMatchIn(s) &&
+            !Regex("\\b(?:my|me|i|you|your)\\b").containsMatchIn(s.replace(Regex("^(?:tell\\s+me|do\\s+you\\s+know|have\\s+you\\s+heard)"), ""))
     }
 
     /**

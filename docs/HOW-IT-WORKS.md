@@ -317,11 +317,16 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   tools, because a web page could contain words meant to make the model do something. Only
   https pages with a site name are opened, never addresses on the home network. One search per question. Shuttle doesn't wait to be told, either
   (`engine/SearchHints.kt`): a question plainly about now (news, scores, prices, money from one
-  currency to another, who holds an office, new releases, a recent year) is searched first if it's short (up to 160 characters), and an answer that turns out to be
+  currency to another, who holds an office, new releases, a recent year) is searched first if it's short (up to 160 characters),
+  and so is a bare topic typed as into a search engine ("serverless nostr relay": up to six
+  words with no question, request or person in them). An answer that turns out to be
   "I don't have real-time information" or "want me to search?" is replaced by a search and a
-  fresh answer. To keep that from showing, an answer stays hidden (the card shows the model
+  fresh answer; for a question about a thing ("what is…", "tell me about…", a bare topic), so
+  is "I'm not familiar with…", "I don't have enough information…" or "could you clarify". To keep that from showing, an answer stays hidden (the card shows the model
   thinking) until its first sentence is written; one that starts as a deferral is stopped
-  right there and the search runs instead. "Search it" or "look it up" searches the question asked before,
+  right there and the search runs instead. "Run a…" or "start an…" is never read as opening an
+  app, and "open" or "run" with a name of more than one word that matches no installed app
+  goes to the model as a question, rather than "I couldn't find an app called…". "Search it" or "look it up" searches the question asked before,
   unless that was a pasted or shared text. Only the search words are sent, cut to 120 characters
   whoever wrote them, so a pasted text can't go out whole. Wikipedia and OpenStreetMap are told
   that Shuttle is asking, as both require. If the search fails, the model answers from what it

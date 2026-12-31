@@ -938,8 +938,9 @@ object CommandParser {
             ToolCall("date_time", mapOf("what" to "date"))
         })
 
-        // Open an app (last: "open"/"start" are also the first word of other commands).
-        add(Rule("(?:open|launch|start|run|load|pull up|bring up|fire up|open up)\\s+(?:the\\s+|my\\s+)?(.+?)(?:\\s+app(?:lication)?)?") {
+        // Open an app (last: "open"/"start" are also the first word of other commands). Never
+        // "run a…"/"start an…": an app has a name, and "I want to run a nostr relay" isn't one.
+        add(Rule("(?:open|launch|start|run|load|pull up|bring up|fire up|open up)\\s+(?!(?:a|an|some|another|this|that|my\\s+own|our\\s+own)\\s)(?:the\\s+|my\\s+)?(.+?)(?:\\s+app(?:lication)?)?") {
             ToolCall("open_app", mapOf("name" to it.groupValues[1]))
         })
     }

@@ -60,4 +60,27 @@ class SearchHintsTest {
             .forEach { assertTrue(it, SearchHints.isCurrent(it)) }
         assertFalse(SearchHints.isCurrent("10 stone in pounds"))
     }
+
+    @Test
+    fun bareTopicsAreSearched() {
+        listOf("Serverless nostr relay", "james webb telescope", "nostr", "sourdough starter", "Byzantine fault tolerance")
+            .forEach { assertTrue(it, SearchHints.isBareTopic(it)) }
+        listOf("I want to run a serverless nostr relay", "what is nostr", "tell me a joke", "thanks", "ok cool", "my wife", "12 times 7", "how are you", "the eggs need boiling")
+            .forEach { assertFalse(it, SearchHints.isBareTopic(it)) }
+        assertTrue(SearchHints.isTopic("what is a nostr relay"))
+        assertTrue(SearchHints.isTopic("tell me about serverless computing"))
+        assertFalse(SearchHints.isTopic("text my wife I'm late"))
+        assertFalse(SearchHints.isTopic("what's my battery at"))
+    }
+
+    @Test
+    fun notKnowingATopicMeansSearch() {
+        val unsure = "I don't have enough information to understand or act on \"Serverless nostr relay.\" Could you please clarify"
+        assertTrue(SearchHints.isDeferralStart(unsure, topic = true))
+        assertTrue(SearchHints.isDeferralStart("I'm not familiar with that term. Could you", topic = true))
+        assertTrue(SearchHints.isDeferralStart("Could you clarify what you mean by relay?", topic = true))
+        // Asked to clarify something that isn't a topic, the model may really need to know more.
+        assertFalse(SearchHints.isDeferralStart(unsure, topic = false))
+        assertFalse(SearchHints.isDeferralStart("A Nostr relay is a server that stores and forwards notes.", topic = true))
+    }
 }

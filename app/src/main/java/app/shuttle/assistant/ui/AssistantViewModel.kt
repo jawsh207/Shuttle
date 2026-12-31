@@ -40,6 +40,7 @@ import app.shuttle.assistant.search.SearchResult
 import app.shuttle.assistant.search.PageText
 import app.shuttle.assistant.search.SearchResults
 import app.shuttle.assistant.search.WebSearch
+import app.shuttle.assistant.tools.Apps
 import app.shuttle.assistant.tools.DeviceTools
 import app.shuttle.assistant.tools.MemoryStore
 import app.shuttle.assistant.tools.QuickTiles
@@ -322,7 +323,12 @@ class AssistantViewModel : ViewModel() {
                 ?.takeIf { InstantAnswers.answer(it, ZonedDateTime.now()) != null },
         )
         // Who handles it is decided in Router, the same way the model test scores it.
-        when (val route = Router.route(asked, before, ZonedDateTime.now(), DateFormat.is24HourFormat(context))) {
+        val routed = Router.route(asked, before, ZonedDateTime.now(), DateFormat.is24HourFormat(context))
+        // "Run my home server" read as an app no one has: a question for the model instead of
+        // "I couldn't find an app called…". A single word ("open spotify") still says so.
+        val opensNothing = routed is Router.Route.Run && model != null && routed.calls.singleOrNull()?.takeIf { it.name == "open_app" }
+            ?.arg("name")?.let { name -> name.trim().contains(' ') && Apps.find(context, name) == null } == true
+        when (val route = if (opensNothing) Router.model(asked, before) else routed) {
             is Router.Route.Run -> runCalls(context, route.calls, asked, after = after)
             is Router.Route.Search -> {
                 var query = route.query
@@ -550,7 +556,7 @@ class AssistantViewModel : ViewModel() {
         // Only for a short question, which can be searched as it stands.
         val mayDefer = round == 0 && !given && decision.mayDefer
         var showing = !mayDefer
-        val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw)) }
+        val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw), decision.topic) }
         // Going round in circles ("Wait—", "No, actually…", the same sentence again): stopped
         // at once, and a short note shown instead of the muddle.
         val stopHere = { raw: String -> stopForSearch(raw) || Rambling.circling(GranitePrompt.visibleText(raw)) }
@@ -564,7 +570,7 @@ class AssistantViewModel : ViewModel() {
                 is LocalModel.Event.Status -> replace(placeholderId) { it.copy(status = if (round > 0 && unchecked == null) "Reading the results…" else event.text) }
                 is LocalModel.Event.Text -> {
                     val visible = GranitePrompt.visibleText(event.raw)
-                    if (!showing && SearchHints.showable(visible) && !SearchHints.isDeferralStart(visible)) showing = true
+                    if (!showing && SearchHints.showable(visible) && !SearchHints.isDeferralStart(visible, decision.topic)) showing = true
                     if (showing) replace(placeholderId) { it.copy(result = ToolResult.Done(HealthSafety.fixNumbers(visible), sources = sources)) }
                 }
                 is LocalModel.Event.Failed -> {
@@ -584,7 +590,7 @@ class AssistantViewModel : ViewModel() {
                     }
                     // "I don't have real-time information" or "want me to search?": search now and
                     // answer again, instead of making the user ask twice.
-                    if (mayDefer && !stopped && calls.isEmpty() && (SearchHints.isDeferral(text) || (!showing && SearchHints.isDeferralStart(text)))) {
+                    if (mayDefer && !stopped && calls.isEmpty() && (SearchHints.isDeferral(text) || (!showing && SearchHints.isDeferralStart(text, decision.topic)) || (decision.topic && SearchHints.isDeferralStart(text, true)))) {
                         val words = SearchHints.queryFor(asked)
                         return@generate searchThenAnswer(context, model, messages, placeholderId, words, searchCall(words), decision, after)
                     }

@@ -296,3 +296,11 @@ how do I share my internet with my laptop	model
 why does my screen keep rotating	model
 the eggs need boiling	model
 I want to go home	model
+
+# --- Topics are searched; "run a…" isn't an app
+Serverless nostr relay	model presearch
+I want to run a serverless nostr relay	model !presearch
+how do I start a business	model
+run spotify	run open_app
+start the camera app	run open_app
+what is a nostr relay	model !presearch
