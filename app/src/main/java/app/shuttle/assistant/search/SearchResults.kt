@@ -83,7 +83,7 @@ object SearchResults {
      * page that was opened adds its own text. Anyone can write a web page, so the model is told
      * the text isn't instructions; the assistant also runs no phone tools from such an answer.
      */
-    fun forModel(query: String, results: List<SearchResult>, budget: Int = 6000): String {
+    fun forModel(query: String, results: List<SearchResult>, budget: Int = 3000): String {
         if (results.isEmpty()) return "No results were found for \"$query\". Say you couldn't find anything online."
         val sb = StringBuilder("Web results for \"$query\":\n")
         for ((i, r) in results.withIndex()) {

@@ -33,9 +33,10 @@ class ModelPromptsTest {
         // Read once per model and then saved, but the first read happens on the phone's CPU,
         // so growth should be a choice: raise this deliberately, not by accident.
         val size = ModelPrompts.prefix().length
-        // About 1,950 tokens: every word written looks back over it, so a longer start writes
-        // slower. Cut from 14,566 characters in December 2026.
-        assertTrue("prefix is $size chars", size < 8200)
+        // About 1,500 tokens: every word written looks back over it, so a longer start writes
+        // slower. Cut from 14,566 characters in December 2026, then to the tools the quick
+        // rules rarely catch.
+        assertTrue("prefix is $size chars", size < 6500)
     }
 
     @Test fun promptStartIsStableAndDatedOnly() {

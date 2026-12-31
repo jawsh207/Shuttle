@@ -156,7 +156,7 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   words. The instructions only change with an update, so the saved copy stays valid; the date
   goes in a separate short note after them. The model's memory (about 3 GB: the model itself, and 1 GB for the chat) is freed after ten
   quiet minutes with Shuttle out of view; while the chat or panel is showing, it stays loaded. The context is capped at 12,000 tokens: the instructions and tool list take
-  about 1,950, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
+  about 1,500, the rest is for the chat, shared text and the reply. Replies can run to about 1,000
   tokens. Sampling is gentle (temperature 0.3, with min-p and a light repeat penalty so a
   small model doesn't loop through the same list item).
 - **Answers carry on.** An answer keeps being written if you switch to another chat or close
@@ -309,8 +309,9 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   current or likely to have changed. When it asks for `web_search`, or the user says "search
   for…"/"look up…", the search runs in the background ("Searching the web…"), the top two web pages are
   opened at the same time ("Reading the top results…", six seconds at most) and the paragraphs
-  that share most words with the question kept (`search/PageText.kt`), about 1,800 characters
-  of each, and the results go
+  that share most words with the question kept (`search/PageText.kt`), about 900 characters
+  of each and about 3,000 in all (halved in December 2026: the model reads every character
+  before it writes, and the answers in testing were the same), and the results go
   back to the model as the tool's answer, and it writes the reply from them, with the pages
   listed as sources under it. An answer written from search results can't use phone
   tools, because a web page could contain words meant to make the model do something. Only
@@ -346,7 +347,12 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   tools before anything runs. Each tool is written as one short line (its name, arguments and
   choices, and what it does) rather than the JSON the model's format suggests: every word the
   model writes looks back over this start, and the shorter form halved it and wrote about a
-  third faster, with the same score in the model comparison. That shorter wording was more
+  third faster, with the same score in the model comparison. For the same reason the model is
+  offered only the tools the quick rules rarely leave to it (switches and settings checks,
+  brightness, volume, calls and texts, alarms, timers and reminders to set, apps, directions,
+  weather, the calendar, notifications, music and web search); the rest still run for their
+  commands. And it's asked to keep longer answers to about 100 words unless asked for detail:
+  in the comparison that wrote 30% fewer words, and scored a little better. That shorter wording was more
   willing to give medicine doses, so it says outright not to give dose numbers.
 - **Doing things.** When the model asks for a tool, the call runs through the same device tools
   as a typed command. Arguments the tool doesn't declare are thrown away first, so the model

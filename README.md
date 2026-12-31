@@ -108,7 +108,9 @@ limit, and nothing you ask leaves the phone, except the words of a web search (b
 - **Speed:** the model's instructions are read once per model and the result is saved, so
   later openings restore it in a moment and each question only has to read your words. They're
   kept short, with each tool written as one line, because every word of an answer looks back
-  over them: halving them made answers about a third faster in testing. The
+  over them: halving them made answers about a third faster in testing. Longer answers are
+  kept to about 100 words unless you ask for detail, and only about 900 characters of each
+  web page are read after a search, so answers start and finish sooner. The
   build used (Q4_0) is one llama.cpp runs especially fast on phone CPUs, and the fastest
   instructions the phone's processor has are picked when the model loads (Pixel 8 and later
   have newer ones made for this). Replies stream in as they're written, and **Stop** works at any point.

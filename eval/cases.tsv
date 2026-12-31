@@ -174,7 +174,7 @@ I have to be up by half past five	set_alarm hour=5 minute=30
 # (engine/Situations.kt) were written from them
 the screen's blinding me at night	dark_mode state=on
 I'm heading into a movie	ringer_mode mode=silent | do_not_disturb state=on
-nobody should be able to reach me until lunch	do_not_disturb state=on
+nobody should be able to reach me until lunch	do_not_disturb state=on ; set_reminder text=* when=*
 my battery is dying, help	quick_setting name=battery saver state=on
 the phone keeps flipping sideways when I lie down	auto_rotate state=off
 I want to use my wireless earbuds	bluetooth state=on

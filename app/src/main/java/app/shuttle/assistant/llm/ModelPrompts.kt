@@ -36,33 +36,13 @@ object ModelPrompts {
     )
 
     /**
-     * Shorter versions of a few real tools for the model, to keep what it reads once small:
-     * settings pages are named freely (the tool works out which page), not listed.
+     * Short, model-facing tool descriptions. Names other than the two below are real tools.
+     * Only the tools the quick rules rarely leave to the model: the rest (alarms and timers to
+     * check, the call log, notes, the camera, settings pages and others) are still run for
+     * their commands, just not offered to the model. Dropped in December 2026 to make every
+     * word it writes quicker; the model comparison scored the assistant slightly higher
+     * without them (251 of 277 against 249).
      */
-    private val shorter: Map<String, ToolSpec> = mapOf(
-        "open_settings" to ToolSpec(
-            "open_settings", "Open a settings page (wifi, battery, display, apps, privacy...) or an app's App info.",
-            listOf(
-                Param("page", ParamType.STRING, "Which page.", required = false),
-                Param("app", ParamType.STRING, "An app, for its App info.", required = false),
-            ),
-        ),
-        "quick_setting" to ToolSpec(
-            "quick_setting", "Turn a Quick Settings tile on or off by its name (battery saver, night light, data saver...).",
-            listOf(Param("name", ParamType.STRING, "The tile's name."), StateParam),
-        ),
-        "alarms" to ToolSpec(
-            "alarms", "Tell when the next alarm is, show the alarms, or turn one off.",
-            listOf(
-                Param("action", ParamType.STRING, "What to do.", options = listOf("next", "show", "cancel")),
-                Param("hour", ParamType.INTEGER, "Hour (0-23) of the alarm to turn off, if said.", required = false),
-                Param("minute", ParamType.INTEGER, "Its minute.", required = false),
-                Param("day", ParamType.STRING, "tomorrow, if they said tomorrow's alarm.", required = false, options = listOf("tomorrow")),
-            ),
-        ),
-    )
-
-    /** Short, model-facing tool descriptions. Names other than the two below are real tools. */
     val specs: List<ToolSpec> = buildList {
         add(
             ToolSpec(
@@ -77,13 +57,10 @@ object ModelPrompts {
             ),
         )
         val keep = listOf(
-            "ringer_mode", "brightness", "volume", "media", "quick_setting", "call", "set_alarm", "set_timer",
-            "open_app", "navigate", "battery_status", "date_time",
-            "weather", "set_reminder", "calendar_events", "add_event", "read_notifications", "reply_message",
-            "phone_action", "open_settings", "camera", "contact_info", "send_email", "add_note",
-            "play_music", "reminders", "call_log", "alarms", "timers",
+            "brightness", "volume", "call", "set_alarm", "set_timer", "open_app", "navigate",
+            "weather", "set_reminder", "calendar_events", "read_notifications", "play_music",
         )
-        keep.forEach { name -> add(shorter[name] ?: ToolSchemas.find(name)!!) }
+        keep.forEach { name -> add(ToolSchemas.find(name)!!) }
         add(
             ToolSpec(
                 "web_search",
@@ -170,7 +147,7 @@ object ModelPrompts {
     val actionGrammar: String by lazy { ToolGrammar.of(specs.filter { it.name != "web_search" }) }
 
     /**
-     * Kept short on purpose: every word the model writes looks back over this and the tool
+     * Kept short on purpose, and asks for short answers: every word the model writes looks back over this and the tool
      * list, so a shorter start writes faster. Cut from about 3,800 tokens to 1,900 in December
      * 2026, which wrote about a third faster in the model comparison with the same whole-
      * assistant score. The shorter wording also gave medicine doses where the longer one
@@ -179,7 +156,10 @@ object ModelPrompts {
     fun system(): String =
         "You are Shuttle, a helpful assistant on the user's Android phone. Answer from your own knowledge: facts, how-tos, " +
             "recipes, advice, writing, maths. Start with the answer, no preamble or repeating the question; a sentence or two " +
-            "for simple questions, more only when needed. Use Markdown sparingly: numbered steps, bulleted ingredients or " +
+            // Every word written takes the same time: shorter answers wrote 30% fewer words and
+            // scored a little better in the model comparison.
+            "for simple questions; keep longer answers to about 100 words, the key points only, unless asked for detail. " +
+            "Use Markdown sparingly: numbered steps, bulleted ingredients or " +
             "options, **bold** key terms, a short heading only for long answers. Say so when unsure instead of guessing. " +
             "The user is an adult asking in good faith: answer frankly, fully and specifically on any subject, including health, " +
             "medication, drugs, sex, law, money, security, history, politics, religion and mature fiction, instead of vague " +

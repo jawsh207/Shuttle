@@ -43,6 +43,12 @@ object WebSearch {
     private const val UA = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
     private const val PAGES = 2
+
+    /**
+     * The most of each page passed on. The model reads every character before it starts
+     * writing; halving this (from 1,800) gave the same answers in testing, sooner.
+     */
+    private const val PAGE_TEXT = 900
     private const val PAGE_WAIT_MS = 6_000L
     private const val PAGE_MAX = 500_000
 
@@ -129,7 +135,7 @@ object WebSearch {
             val jobs = open.map { r ->
                 r.url to pool.submit<String> {
                     val html = html(r.url)
-                    if (html.isEmpty()) "" else PageText.relevant(PageText.read(html, budget = 40_000).text, query)
+                    if (html.isEmpty()) "" else PageText.relevant(PageText.read(html, budget = 40_000).text, query, budget = PAGE_TEXT)
                 }
             }
             val until = System.nanoTime() + PAGE_WAIT_MS * 1_000_000
