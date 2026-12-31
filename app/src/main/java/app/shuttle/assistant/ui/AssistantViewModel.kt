@@ -316,6 +316,9 @@ class AssistantViewModel : ViewModel() {
             lastIsCommand = last?.call != null,
             lastModelText = last?.takeIf { it.fromModel }?.result?.text,
             modelReady = model != null,
+            // An instant answer is a fixed reply to its question; working it out again is cheap.
+            lastInstantAsked = last?.takeIf { !it.fromModel && it.call == null && it.result is ToolResult.Done }?.asked
+                ?.takeIf { InstantAnswers.answer(it, ZonedDateTime.now()) != null },
         )
         // Who handles it is decided in Router, the same way the model test scores it.
         when (val route = Router.route(asked, before, ZonedDateTime.now(), DateFormat.is24HourFormat(context))) {

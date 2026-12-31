@@ -11,7 +11,8 @@
 #   model …          the model answers; after it, what it must (think, remind, presearch, dose)
 #                    or mustn't (!think, !remind, !presearch, !dose) do
 # An optional third column says what came just before: "command" (a phone command), "after:
-# <a command>" (that command, as the quick rules understand it) or "model: <its reply>".
+# <a command>" (that command, as the quick rules understand it), "model: <its reply>" or
+# "instant: <the question>" (an instant answer to it).
 
 # --- Phone commands, however the rest is worded
 wake me up at 6:30	run set_alarm
@@ -203,3 +204,18 @@ my dog ate a grape	pet
 
 # --- About now: searched first
 who won the game last night	model presearch
+
+# --- Dates: worked out on the calendar, never by the model, and checked again on request
+30 days after 11/28/2026	instant
+what's 30 days after november 28	instant
+90 days before march 1	instant
+what's the date 2 weeks from today	instant
+how many days until christmas	instant
+days between 1/5 and 3/20	instant
+what day of the week is july 4 2027	instant
+double check your answer	instant	instant: 30 days after 11/28/2026
+I think you're wrong	instant	instant: 30 days after 11/28/2026
+are you sure	instant	instant: what's 15% of 80
+remind me in 30 days to renew my passport	run set_reminder
+28 days later	model
+double check your answer	model	model: Paris is the capital of France.

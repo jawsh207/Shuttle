@@ -32,6 +32,8 @@ object Router {
         /** The model's last reply, when the last exchange was one. */
         val lastModelText: String? = null,
         val modelReady: Boolean = true,
+        /** The question, when the last exchange was an instant answer. */
+        val lastInstantAsked: String? = null,
     ) {
         /** The last exchange was a phone command, or the model offering one. */
         val afterCommand: Boolean get() = lastIsCommand || lastModelText?.let(Offers::isOffer) == true
@@ -65,6 +67,13 @@ object Router {
         data object NoModel : Route
     }
 
+    private val doubt = Regex(
+        "^(?:(?:please |can you |could you )?(?:double|re)[- ]?check(?: (?:that|it|your answer|the answer|your math|the math))?|" +
+            "are you sure|is that right|is that correct|really|(?:i think )?(?:you'?re|that'?s|you are|that is) wrong|" +
+            "that'?s not right|that can'?t be right|check again|recheck)[.!?]*$",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun route(asked: String, before: Before, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): Route {
         // 1. Pasted text goes straight to the model: the words in it aren't a command or a search.
         if (GivenText.isGiven(asked)) {
@@ -92,8 +101,13 @@ object Router {
             return Route.Search(query, SearchHints.refersBack(query))
         }
         if (calls.isNotEmpty()) return Route.Run(calls)
-        // 4. Sums, conversions and the time elsewhere: on the spot, even mid-chat.
+        // 4. Sums, conversions, dates and the time elsewhere: on the spot, even mid-chat.
         InstantAnswers.answer(asked, now, use24h)?.let { return Route.Instant(it) }
+        // "Are you sure?" after one: the same exact answer, with its working where there is
+        // some, not the model second-guessing a sum it can't do.
+        if (before.lastInstantAsked != null && doubt.containsMatchIn(asked.trim())) {
+            InstantAnswers.recheck(before.lastInstantAsked, now, use24h)?.let { return Route.Instant(it) }
+        }
         // 5. Where a wrong answer can hurt someone, the model doesn't write it.
         HealthSafety.emergency(asked)?.let { return Route.Safety(it) }
         // 6.

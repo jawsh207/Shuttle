@@ -23,6 +23,7 @@ class RouterExamplesTest {
         column == "command" -> Router.Before(lastCall = ToolCall("flashlight", mapOf("state" to "on")), lastIsCommand = true)
         column.startsWith("after:") -> Router.Before(lastCall = CommandParser.parseAll(column.removePrefix("after:").trim()).last(), lastIsCommand = true)
         column.startsWith("model:") -> Router.Before(lastModelText = column.removePrefix("model:").trim())
+        column.startsWith("instant:") -> Router.Before(lastInstantAsked = column.removePrefix("instant:").trim())
         else -> error("Unknown context: $column")
     }
 

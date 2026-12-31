@@ -12,7 +12,8 @@ import kotlin.math.sqrt
 /**
  * Questions answered straight away, without the model: arithmetic ("what's 15% of 80",
  * "12 times 7", "square root of 144"), unit conversions ("5 miles in km", "how many cups in a
- * litre", "350 F to C") and the time elsewhere ("what time is it in Tokyo").
+ * litre", "350 F to C"), the time elsewhere ("what time is it in Tokyo") and calendar sums
+ * ("30 days after 11/28/2026", "how many days until Christmas"; [DateMath]).
  *
  * The model would answer these slowly and, for arithmetic, sometimes wrongly. Each part only
  * answers when the whole question is one it understands, so anything else still goes to the
@@ -24,8 +25,13 @@ object InstantAnswers {
     fun answer(input: String, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): String? {
         val s = clean(input)
         if (s.isEmpty()) return null
-        return worldClock(s, now, use24h) ?: convert(s) ?: calculate(s)
+        // Dates before sums, or 11/28/2026 would be divided out.
+        return worldClock(s, now, use24h) ?: DateMath.answer(s, now.toLocalDate()) ?: convert(s) ?: calculate(s)
     }
+
+    /** [answer] again for "are you sure?", saying it's exact, with a date sum's working ([DateMath.working]). */
+    fun recheck(input: String, now: ZonedDateTime = ZonedDateTime.now(), use24h: Boolean = false): String? =
+        DateMath.working(clean(input), now.toLocalDate()) ?: answer(input, now, use24h)?.let { "Worked out exactly, not guessed: $it" }
 
     private fun clean(input: String): String = Quantities.wordsToDigits(
         input.lowercase().trim()

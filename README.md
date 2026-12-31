@@ -62,7 +62,7 @@ nothing is sent anywhere.
 | Camera | "take a picture", "take a selfie", "record a video" |
 | Contacts and email | "what's Sam's number?", "when is Alex's birthday?", "email Sam about dinner saying see you at 7" |
 | Notes | "add milk to my shopping list", "take a note that the code is 4512", "note to self: buy stamps" |
-| Quick answers | "what's 15% of 80?", "5 miles in km", "how many cups in a litre?", "what time is it in Tokyo?" |
+| Quick answers | "what's 15% of 80?", "5 miles in km", "how many cups in a litre?", "what time is it in Tokyo?", "30 days after 11/28/2026", "how many days until Christmas?", "what day of the week is July 4, 2027?" |
 | Apps and places | "open camera", "navigate to the library" |
 | Status | "battery", "what time is it", "what's the date" |
 | Is it on? | "is Wi-Fi on?", "am I on silent?", "is the flashlight still on?", "what's the volume at?", "what's on?" |

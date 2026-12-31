@@ -414,9 +414,14 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   the model with the instruction (up to about 8,000 characters). A link is fetched and its
   readable text taken first (`search/PageText.kt`). What was shared goes with follow-ups in
   the same session but isn't saved with the chat.
-- **Instant answers** (`engine/InstantAnswers.kt`): arithmetic, unit conversions and the time
-  in other places, answered before the model (which is slower and can get sums wrong). Only
-  a question it fully understands is answered there.
+- **Instant answers** (`engine/InstantAnswers.kt`): arithmetic, unit conversions, the time
+  in other places and calendar sums (`engine/DateMath.kt`: "30 days after 11/28/2026", "how many
+  days until Christmas", "what day of the week is July 4, 2027"), answered before the model
+  (which is slower and gets sums and dates wrong). Only a question it fully understands is
+  answered there. Dates with slashes are read month first, and a date without a year is its
+  next occurrence (its last one after "since"). "Are you sure?", "double check" or "you're
+  wrong" right after one gives the same answer again, saying it's exact, with a day count
+  shown month by month, rather than letting the model second-guess it.
 
 ## What Android lets an app do
 
@@ -534,6 +539,7 @@ timers are created in your own clock app, which rings them.
 | `engine/When.kt` | Days and times as said, for reminders and events |
 | `engine/Repeat.kt` | How a reminder repeats: every few hours, every day, weekdays or certain days |
 | `engine/InstantAnswers.kt` | Arithmetic, unit conversions, time elsewhere |
+| `engine/DateMath.kt` | Calendar sums: days after a date, days until, day of the week |
 | `engine/Weather.kt` | National Weather Service and MET Norway answers; the weather report |
 | `engine/Places.kt` | Finding a named place in the offline place list |
 | `app/src/main/assets/places/` | The place list: towns of 1,000+ people from GeoNames, with region, country, coordinates and time zone |
