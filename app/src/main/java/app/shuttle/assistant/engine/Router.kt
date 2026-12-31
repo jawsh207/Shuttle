@@ -53,6 +53,8 @@ object Router {
          * [think]: think briefly first, the request sounding like the phone ([ThinkHints]), and
          * [remind]: with the reminder to act. [mayDefer]: a short question, searched instead if
          * the answer starts "I don't have real-time information". [doseNote]: [HealthSafety.DOSE_NOTE] goes under it.
+         * [recheck]: "are you sure?" about its last answer, asked to check it quietly and reply
+         * in a sentence or two ([ModelPrompts.asked]).
          */
         data class Model(
             val presearch: String?,
@@ -60,6 +62,7 @@ object Router {
             val remind: Boolean = false,
             val mayDefer: Boolean = false,
             val doseNote: Boolean = false,
+            val recheck: Boolean = false,
         ) : Route
         /** "Continue", "next": carry on with the model's answer. */
         data object ModelFollowUp : Route
@@ -69,8 +72,9 @@ object Router {
 
     private val doubt = Regex(
         "^(?:(?:please |can you |could you )?(?:double|re)[- ]?check(?: (?:that|it|your answer|the answer|your math|the math))?|" +
-            "are you sure|is that right|is that correct|really|(?:i think )?(?:you'?re|that'?s|you are|that is) wrong|" +
-            "that'?s not right|that can'?t be right|check again|recheck)[.!?]*$",
+            "(?:are )?you (?:sure|certain)(?: about (?:that|it|this))?|is that (?:right|correct|true)|really|" +
+            "(?:no,? )?(?:i think )?(?:you'?re|that'?s|you are|that is|that looks|that seems) (?:wrong|incorrect|off|not right)|" +
+            "that'?s not right|that (?:can'?t|doesn'?t|does not) (?:be|look|seem) right|check (?:that |it )?again|recheck|try again)[.!?]*$",
         RegexOption.IGNORE_CASE,
     )
 
@@ -107,6 +111,11 @@ object Router {
         // some, not the model second-guessing a sum it can't do.
         if (before.lastInstantAsked != null && doubt.containsMatchIn(asked.trim())) {
             InstantAnswers.recheck(before.lastInstantAsked, now, use24h)?.let { return Route.Instant(it) }
+        }
+        // The same after one of the model's answers: asked to re-work it, the model does so out
+        // loud and in circles, so it's asked to check quietly and say briefly what it finds.
+        if (before.lastModelText != null && before.modelReady && doubt.containsMatchIn(asked.trim())) {
+            return model(asked, before).copy(recheck = true, presearch = null, think = false, remind = false, mayDefer = false)
         }
         // 5. Where a wrong answer can hurt someone, the model doesn't write it.
         HealthSafety.emergency(asked)?.let { return Route.Safety(it) }

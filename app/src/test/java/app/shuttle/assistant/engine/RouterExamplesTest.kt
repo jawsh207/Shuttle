@@ -44,7 +44,7 @@ class RouterExamplesTest {
             "pet" -> if (route == Router.Route.Safety(HealthSafety.PET)) null else "got $route"
             "model" -> {
                 val m = route as? Router.Route.Model ?: return "got $route"
-                val flags = mapOf("think" to m.think, "remind" to m.remind, "presearch" to (m.presearch != null), "dose" to m.doseNote)
+                val flags = mapOf("think" to m.think, "remind" to m.remind, "presearch" to (m.presearch != null), "dose" to m.doseNote, "recheck" to m.recheck)
                 wanted.firstNotNullOfOrNull { w ->
                     val name = w.removePrefix("!")
                     val value = flags[name] ?: error("Unknown flag $w")

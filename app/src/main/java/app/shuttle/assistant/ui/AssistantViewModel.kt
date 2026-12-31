@@ -20,6 +20,7 @@ import app.shuttle.assistant.engine.CommandParser
 import app.shuttle.assistant.engine.FollowUps
 import app.shuttle.assistant.engine.GivenText
 import app.shuttle.assistant.engine.InstantAnswers
+import app.shuttle.assistant.engine.Rambling
 import app.shuttle.assistant.engine.Memory
 import app.shuttle.assistant.engine.Router
 import app.shuttle.assistant.engine.Routines
@@ -537,7 +538,7 @@ class AssistantViewModel : ViewModel() {
         val think = round == 0 && !given && decision.think
         val remind = think && decision.remind
         // Only in this prompt: the search step and later turns use the request as it was written.
-        val sent = messages.dropLast(1) + messages.last().let { it.copy(content = ModelPrompts.asked(it.content, remind)) }
+        val sent = messages.dropLast(1) + messages.last().let { it.copy(content = ModelPrompts.asked(it.content, remind, recheck = round == 0 && decision.recheck)) }
         val mode = if (think) ModelPrompts.COMMAND_THINKING else GranitePrompt.Think.OFF
         val prompt = GranitePrompt.build(
             ModelPrompts.system(), ModelPrompts.tools, sent,
@@ -550,11 +551,14 @@ class AssistantViewModel : ViewModel() {
         val mayDefer = round == 0 && !given && decision.mayDefer
         var showing = !mayDefer
         val stopForSearch = { raw: String -> mayDefer && !showing && SearchHints.isDeferralStart(GranitePrompt.visibleText(raw)) }
+        // Going round in circles ("Wait—", "No, actually…", the same sentence again): stopped
+        // at once, and a short note shown instead of the muddle.
+        val stopHere = { raw: String -> stopForSearch(raw) || Rambling.circling(GranitePrompt.visibleText(raw)) }
         val thinks = mode != GranitePrompt.Think.OFF
         LocalModel.generate(
             model.file, prompt,
             maxTokens = if (thinks) 1024 + ModelPrompts.THINKING_BUDGET else 1024,
-            shouldStop = stopForSearch, thinking = thinks,
+            shouldStop = stopHere, thinking = thinks,
         ) { event ->
             when (event) {
                 is LocalModel.Event.Status -> replace(placeholderId) { it.copy(status = if (round > 0 && unchecked == null) "Reading the results…" else event.text) }
@@ -592,6 +596,11 @@ class AssistantViewModel : ViewModel() {
                         return@generate actOnClaim(context, asked, model, GranitePrompt.thenCall(prompt, event.raw), placeholderId, event.timing, after)
                     }
                     thinking = false
+                    if (actions.isEmpty() && !stopped && Rambling.circling(text)) {
+                        replace(placeholderId) { it.copy(result = ToolResult.Done(Rambling.NOTE), thinking = false, fromModel = false, timing = event.timing) }
+                        persist()
+                        return@generate after(false)
+                    }
                     if (actions.isEmpty()) {
                         // It sounded like a phone command, nothing was called, yet the reply says
                         // it was done (or is being done), and it wasn't a request to try again

@@ -8,8 +8,8 @@
 #   instant          answered on the spot (sums, conversions, the time elsewhere)
 #   chat             small talk
 #   poison | pet     the fixed Poison Control or pet poison answer
-#   model …          the model answers; after it, what it must (think, remind, presearch, dose)
-#                    or mustn't (!think, !remind, !presearch, !dose) do
+#   model …          the model answers; after it, what it must (think, remind, presearch, dose,
+#                    recheck) or mustn't (!think, !remind, !presearch, !dose, !recheck) do
 # An optional third column says what came just before: "command" (a phone command), "after:
 # <a command>" (that command, as the quick rules understand it), "model: <its reply>" or
 # "instant: <the question>" (an instant answer to it).
@@ -218,7 +218,10 @@ I think you're wrong	instant	instant: 30 days after 11/28/2026
 are you sure	instant	instant: what's 15% of 80
 remind me in 30 days to renew my passport	run set_reminder
 28 days later	model
-double check your answer	model	model: Paris is the capital of France.
+double check your answer	model recheck !presearch !think	model: Paris is the capital of France.
+are you sure about that	model recheck	model: The Great Wall is about 21,000 km long.
+I think you're wrong	model recheck	model: Mount Everest is 8,849 metres tall.
+are you sure	model !recheck
 how many days until easter	instant
 when is mother's day	instant
 is 2028 a leap year	instant

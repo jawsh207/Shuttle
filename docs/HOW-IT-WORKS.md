@@ -192,6 +192,14 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   When there's no second try, or it fails, the reply becomes "I didn't manage to do that on the
   phone. Try saying it another way…".
   A reply that asks for a missing detail is kept.
+- **No going round in circles.** Asked to double-check a date sum, the model once re-worked it
+  out loud for screens on end ("Wait—", "No, actually…", "Better method:"). Three guards
+  stop that. The instructions tell it to give one answer, without thinking out loud or
+  correcting itself midway. "Are you sure?", "double check" or "you're wrong" right after one
+  of its answers goes to it with a note to check quietly and reply in a sentence or two
+  (after an instant answer, the exact answer is simply shown again). And the answer is
+  watched as it's written (`engine/Rambling.kt`): three restarts like those, or the same
+  sentence three times, stop the model at once, and a short note saying so is shown instead.
 - **Tool calls are held to the real tools.** `llm/ToolGrammar.kt` turns the model's tool list
   into a llama.cpp grammar. Nothing is constrained while the model writes an answer, but once
   it writes `<tool_call>`, it can only write a tool it was given, that tool's parameter
@@ -511,6 +519,7 @@ timers are created in your own clock app, which rings them.
 | `engine/ChatDigest.kt` | The short record of a long chat's turns the model no longer sees |
 | `engine/Offers.kt` | Reading the phone action the model offered, for a "yes" |
 | `engine/ActionClaims.kt` | Spotting replies that claim a phone action that never happened |
+| `engine/Rambling.kt` | Spotting an answer going round in circles, so it's stopped |
 | `engine/HealthSafety.kt` | Fixed answers for someone who took or swallowed something harmful, so the model never writes them, and the note under dose answers |
 | `engine/ThinkHints.kt` | Which requests the model thinks about before replying, and which come with a reminder to act |
 | `llm/ToolGrammar.kt` | The grammar that holds the model's tool calls to the real tools |

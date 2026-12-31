@@ -147,7 +147,18 @@ object ModelPrompts {
      * the right thing on the phone, without acting on a single ordinary question. It isn't
      * kept in the chat: later prompts show the request as the user wrote it.
      */
-    fun asked(request: String, remind: Boolean): String = if (remind) "$request\n\n$REMINDER" else request
+    fun asked(request: String, remind: Boolean, recheck: Boolean = false): String = when {
+        recheck -> "$request\n\n$RECHECK"
+        remind -> "$request\n\n$REMINDER"
+        else -> request
+    }
+
+    /**
+     * Added to "are you sure?" about the last answer. Asked to re-work it, the model did so out
+     * loud, second-guessing every step ("Wait—", "No, actually…") for screens on end.
+     */
+    private const val RECHECK = "(Check your last answer quietly, without showing your working. Reply in one or two sentences: " +
+        "say it stands, or give the corrected answer. If you can't be sure, say so.)"
 
     /** Extra tokens allowed for thinking, on top of the answer's own. */
     const val THINKING_BUDGET = 768
@@ -192,7 +203,10 @@ object ModelPrompts {
             "is too dim to read\" → brightness up; \"they're closing the plane doors\" → airplane_mode on; \"I'm abroad, no " +
             "roaming charges\" → mobile_data off. Never say you did something unless you called its function in this reply. " +
             "For anything current or likely to have changed (who holds an office, news, recent events, prices, scores), call " +
-            "web_search and answer from its results. Never state a training cutoff; if asked, say recent events may be missing."
+            "web_search and answer from its results. Never state a training cutoff; if asked, say recent events may be missing. " +
+            // It once re-worked a date sum out loud for screens on end ("Wait—", "No, actually…").
+            "Give one answer: don't think out loud, re-check your working in the reply or correct yourself midway; if you " +
+            "can't work something out, say so in a sentence."
 
     /**
      * The date and what the user asked Shuttle to remember (`engine/Memory.kt`), sent after the
