@@ -4,6 +4,13 @@ import app.shuttle.assistant.text.Markdown
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.rotate
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.content.Intent
@@ -343,23 +350,52 @@ private fun ResultCard(
     }
 }
 
-/** The web pages an answer came from; tapping one opens it in the browser. */
+/**
+ * The web pages an answer came from, folded away under "Sources" with a chevron so they don't
+ * push the answer off the screen; tapping the heading shows them, and tapping one opens it in
+ * the browser.
+ */
 @Composable
 private fun Sources(sources: List<Source>) {
     val context = LocalContext.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Sources", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        sources.forEachIndexed { i, source ->
-            Surface(
-                onClick = { context.launch(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) },
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text("${i + 1}. ${source.title}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(source.site, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        Row(
+            Modifier
+                .clickable(onClickLabel = if (open) "Hide sources" else "Show sources") { open = !open }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Sources (${sources.size})", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Icon(
+                Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp).rotate(turn),
+            )
+        }
+        AnimatedVisibility(visible = open, enter = expandVertically(), exit = shrinkVertically()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SourceList(sources, context)
+            }
+        }
+    }
+}
+
+/** The sources themselves, numbered as the answer cites them. */
+@Composable
+private fun SourceList(sources: List<Source>, context: android.content.Context) {
+    sources.forEachIndexed { i, source ->
+        Surface(
+            onClick = { context.launch(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) },
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text("${i + 1}. ${source.title}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(source.site, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

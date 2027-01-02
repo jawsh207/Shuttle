@@ -135,7 +135,7 @@ Poison Control or ASPCA number in any answer is corrected before it shows.
 
 For anything current ("who's the current president of France?", "latest GrapheneOS release")
 the model searches the web first and answers from the results, which are listed as **Sources**
-under the answer; tap one to open it. It opens the top two web pages to read them, not only
+under the answer, hidden until you tap "Sources" to open the list; tap one to open it. It opens the top two web pages to read them, not only
 the search's summaries. Short questions plainly about now (news, scores, prices, who holds an office) are searched
 straight away, and if the model ever answers "I don't have real-time information" instead,
 Shuttle searches and answers again rather than asking you to. You can also ask outright:

@@ -315,7 +315,7 @@ whatever the fast path doesn't: questions, conversation, unusual wordings, follo
   of each and about 3,000 in all (halved in December 2026: the model reads every character
   before it writes, and the answers in testing were the same), and the results go
   back to the model as the tool's answer, and it writes the reply from them, with the pages
-  listed as sources under it. An answer written from search results can't use phone
+  listed as sources under it, folded away under "Sources (N)" with a chevron until tapped. An answer written from search results can't use phone
   tools, because a web page could contain words meant to make the model do something. Only
   https pages with a site name are opened, never addresses on the home network. One search per question. Shuttle doesn't wait to be told, either
   (`engine/SearchHints.kt`): a question plainly about now (news, scores, prices, money from one
