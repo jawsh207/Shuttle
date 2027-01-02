@@ -64,6 +64,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,11 +130,20 @@ fun AssistantPanel(
     }
     talk.openVoiceScreen = { request -> runCatching { voiceScreen.launch(request) }.isSuccess }
 
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
     fun send() {
         if (vm.thinkingHere) return // keep what's typed until the current reply is done
         val text = input
         input = ""
-        if (text.isNotBlank()) talk.submit(text, spoken = false)
+        if (text.isNotBlank()) {
+            // Keyboard away once it's sent, so the answer has the whole screen; tapping the
+            // box brings it back.
+            keyboard?.hide()
+            focusManager.clearFocus()
+            talk.submit(text, spoken = false)
+        }
     }
 
     LaunchedEffect(Unit) {

@@ -20,7 +20,8 @@ The app's own icon opens **the chat** (`MainActivity.kt`, `ui/ChatScreen.kt`): t
 conversation full screen, laid out like the other apps in the family, with a search bar at the
 top that searches what was asked and answered, and a settings gear on its right. Until the
 first request it shows a greeting and a few suggestions to tap. It doesn't listen or open the
-keyboard by itself, and it stays put when a command opens another app. The assist gesture
+keyboard by itself, the keyboard closes once a typed message is sent, and it stays put when
+a command opens another app. The assist gesture
 always opens the small panel, never this chat.
 
 Chats in this view are **saved as you go** (`chats/ChatStore.kt`): one small text file per chat
